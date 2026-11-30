@@ -10,10 +10,6 @@ enum EditorTheme {
     static let accent = Color(red: 0.06, green: 0.46, blue: 0.43)
 }
 
-extension UTType {
-    static let gifMasterFrame = UTType(exportedAs: "com.gifmaster.frame-drag", conformingTo: .data)
-}
-
 enum ImportAction {
     case replace, insert
 }
@@ -32,8 +28,6 @@ struct EditorView: View {
     @State private var zoom = 0
     @State private var grid = false
     @State private var thumbSize = 88.0
-    @State private var draggedID: UUID?
-    @State private var dropHighlight: UUID?
     @State private var status = ""
     @State private var error: String?
     @State private var busy = false
@@ -404,62 +398,29 @@ struct EditorView: View {
                 Text("加入圖片後，即可拖曳縮圖調整播放順序。")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if grid {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: thumbSize + 16), spacing: 8)], spacing: 8) { frameTiles; endDrop }
-                        .padding(12)
-                }
             } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 8) { frameTiles; endDrop }
-                        .padding(12)
-                }
+                TimelineSequence(
+                    frames: frames,
+                    selected: selection,
+                    active: activeFrame?.id,
+                    size: thumbSize,
+                    grid: grid,
+                    delay: animation.delay(for:),
+                    select: select,
+                    begin: { id in
+                        stop()
+                        if !selection.contains(id) { selection = [id] }
+                        current = id
+                        anchor = id
+                    },
+                    commit: { ids, target in mutate { $0.move(ids: ids, before: target) } },
+                    moveOne: { id, direction in moveOne(id, direction: direction) },
+                    export: { id in stop(); current = id; selection = [id]; showPNGExport = true },
+                    insert: { chooseFiles(.insert) }
+                )
             }
         }
         .background(EditorTheme.panel)
-    }
-
-    private var frameTiles: some View {
-        ForEach(Array(frames.enumerated()), id: \.element.id) { offset, frame in
-            FrameTile(frame: frame, number: offset + 1, delay: animation.delay(for: frame), size: thumbSize, selected: selection.contains(frame.id), active: frame.id == activeFrame?.id)
-                .onTapGesture { select(frame.id) }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("第 \(offset + 1) 幀，\(animation.delay(for: frame)) 毫秒")
-                .accessibilityAddTraits(selection.contains(frame.id) ? [.isButton, .isSelected] : .isButton)
-                .accessibilityAction { select(frame.id) }
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropHighlight == frame.id ? EditorTheme.accent : Color.clear, lineWidth: 3))
-                .onDrag {
-                    stop()
-                    if !selection.contains(frame.id) { selection = [frame.id] }
-                    draggedID = frame.id
-                    let provider = NSItemProvider()
-                    provider.registerDataRepresentation(forTypeIdentifier: UTType.gifMasterFrame.identifier, visibility: .ownProcess) { completion in
-                        completion(Data(frame.id.uuidString.utf8), nil)
-                        return nil
-                    }
-                    return provider
-                }
-                .onDrop(of: [.gifMasterFrame], delegate: FrameDrop(target: frame.id, dragged: $draggedID, highlight: $dropHighlight) { target in
-                    reorder(beforeOrAfter: target)
-                })
-                .contextMenu {
-                    Button("向左移動") { moveOne(frame.id, direction: -1) }
-                    Button("向右移動") { moveOne(frame.id, direction: 1) }
-                    Button("匯出此畫面") { stop(); current = frame.id; selection = [frame.id]; showPNGExport = true }
-                }
-        }
-    }
-
-    private var endDrop: some View {
-        Image(systemName: "plus")
-            .foregroundStyle(.secondary)
-            .frame(width: 32, height: thumbSize)
-            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-            .onTapGesture { chooseFiles(.insert) }
-            .onDrop(of: [.gifMasterFrame], delegate: FrameDrop(target: nil, dragged: $draggedID, highlight: $dropHighlight) { target in
-                reorder(beforeOrAfter: target)
-            })
-            .accessibilityLabel("加入畫面或移到最後")
     }
 
     private var statusBar: some View {
@@ -480,17 +441,6 @@ struct EditorView: View {
         var next = animation
         action(&next)
         if next != animation { document.animation = next }
-    }
-
-    private func reorder(beforeOrAfter target: UUID?) {
-        let ids = selection
-        if let target, ids.contains(target) { return }
-        var insertion = target
-        if let source = draggedID, let sourceIndex = frames.firstIndex(where: { $0.id == source }),
-           let target, let targetIndex = frames.firstIndex(where: { $0.id == target }), sourceIndex < targetIndex {
-            insertion = frames.dropFirst(targetIndex + 1).first(where: { !ids.contains($0.id) })?.id
-        }
-        mutate { $0.move(ids: ids, before: insertion) }
     }
 
     private func moveOne(_ id: UUID, direction: Int) {
@@ -699,25 +649,6 @@ struct FrameTile: View {
         .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .task(id: frame.id) { thumbnail = NSImage(data: frame.png) }
-    }
-}
-
-struct FrameDrop: DropDelegate {
-    let target: UUID?
-    @Binding var dragged: UUID?
-    @Binding var highlight: UUID?
-    let move: (UUID?) -> Void
-
-    func validateDrop(info: DropInfo) -> Bool { dragged != nil }
-    func dropEntered(info: DropInfo) { highlight = target }
-    func dropExited(info: DropInfo) { if highlight == target { highlight = nil } }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-    func performDrop(info: DropInfo) -> Bool {
-        guard dragged != nil else { return false }
-        move(target)
-        dragged = nil
-        highlight = nil
-        return true
     }
 }
 

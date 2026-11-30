@@ -72,6 +72,37 @@ final class GIFCoreTests: XCTestCase {
         XCTAssertEqual(animation.frames.map(\.id), [first.id, third.id, second.id])
     }
 
+    func testDragPreviewShiftsWithoutMutatingDocument() throws {
+        let ids = (0..<5).map { _ in UUID() }
+        var animation = Animation()
+        animation.frames = ids.enumerated().map { Frame(id: $0.element, png: Data(), name: String($0.offset)) }
+        var drag = try XCTUnwrap(TimelineReorder(order: ids, selected: [ids[1]], source: ids[1]))
+        XCTAssertEqual(drag.previewOrder, ids)
+        drag.hover(slot: 2, afterMidpoint: false)
+        XCTAssertEqual(drag.previewOrder, ids)
+        drag.hover(slot: 2, afterMidpoint: true)
+        XCTAssertEqual(drag.previewOrder, [ids[0], ids[2], ids[1], ids[3], ids[4]])
+        drag.hover(slot: 2, afterMidpoint: false)
+        XCTAssertEqual(drag.previewOrder, [ids[0], ids[2], ids[1], ids[3], ids[4]])
+        XCTAssertEqual(animation.frames.map(\.id), ids)
+        drag.hover(slot: 4, afterMidpoint: true)
+        XCTAssertEqual(drag.previewOrder, [ids[0], ids[2], ids[3], ids[4], ids[1]])
+        animation.move(ids: Set(drag.moving), before: drag.target)
+        XCTAssertEqual(animation.frames.map(\.id), drag.previewOrder)
+    }
+
+    func testDragMultipleFramesBackToBeginning() throws {
+        let ids = (0..<6).map { _ in UUID() }
+        var drag = try XCTUnwrap(TimelineReorder(order: ids, selected: [ids[2], ids[4]], source: ids[2]))
+        XCTAssertEqual(drag.previewOrder, [ids[0], ids[1], ids[2], ids[4], ids[3], ids[5]])
+        drag.hover(slot: 0, afterMidpoint: false)
+        XCTAssertEqual(drag.previewOrder, [ids[2], ids[4], ids[0], ids[1], ids[3], ids[5]])
+        XCTAssertEqual(drag.target, ids[0])
+        drag.hover(slot: 7, afterMidpoint: true)
+        XCTAssertEqual(drag.previewOrder, [ids[0], ids[1], ids[3], ids[5], ids[2], ids[4]])
+        XCTAssertNil(drag.target)
+    }
+
     func testPixelResizeKeepsTransparency() throws {
         var animation = try ImageCodec.read([fixture("frame1.png")])
         animation.resize(width: 16, height: 12)

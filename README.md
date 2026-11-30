@@ -1,6 +1,6 @@
 # GIFMaster
 
-原生 macOS GIF 逐格編輯工具。初始開發版本 0.1.0，完整產品需求見 [SPEC.md](SPEC.md)。
+原生 macOS GIF 逐格編輯工具。開發版本 0.1.1，完整產品需求見 [SPEC.md](SPEC.md)。
 
 ## 啟動
 
@@ -16,7 +16,7 @@ open dist/GIFMaster.app
 ## 操作
 
 - 開啟 GIF 或加入多張圖片；圖片依檔名自然排序。
-- 點選縮圖、按住 Command／Shift 多選，拖曳排序。右鍵選單亦可向左或向右移動畫面。
+- 點選縮圖、按住 Command／Shift 多選，拖曳排序。拖曳過程會讓出插入空位，游標靠近序列或網格邊緣時自動捲動；放開才確認順序。右鍵選單亦可向左或向右移動畫面。
 - 調整逐幀時間／FPS、輸出尺寸、縮放品質、背景與播放次數。
 - 預覽放大倍率與輸出尺寸獨立；循環預覽不改變匯出的循環設定。
 - 使用 Command-S 儲存 .gifmaster，使用檔案選單重新開啟專案；可保留原始畫面及所有編輯設定。
@@ -29,6 +29,7 @@ open dist/GIFMaster.app
 | 影格資料、排序、時間及尺寸 | `Sources/GIFCore/Animation.swift` |
 | 匯入、渲染、GIF／PNG 編碼 | `Sources/GIFCore/ImageCodec.swift` |
 | 逐格編輯、預覽與設定 | `Sources/GIFMaster/EditorView.swift` |
+| 即時拖曳排列與邊緣捲動 | `Sources/GIFMaster/TimelineSequence.swift`、`Sources/GIFCore/TimelineReorder.swift` |
 | 專案封裝及儲存 | `Sources/GIFMaster/ProjectDocument.swift` |
 | 匯出流程 | `Sources/GIFMaster/ExportViews.swift` |
 
