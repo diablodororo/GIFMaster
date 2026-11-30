@@ -1,0 +1,748 @@
+import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
+import GIFCore
+
+enum EditorTheme {
+    static let surface = Color(nsColor: .windowBackgroundColor)
+    static let panel = Color(nsColor: .controlBackgroundColor)
+    static let divider = Color(nsColor: .separatorColor)
+    static let accent = Color(red: 0.06, green: 0.46, blue: 0.43)
+}
+
+extension UTType {
+    static let gifMasterFrame = UTType(exportedAs: "com.gifmaster.frame-drag", conformingTo: .data)
+}
+
+enum ImportAction {
+    case replace, insert
+}
+
+struct EditorView: View {
+    @Binding var document: ProjectDocument
+    @Environment(\.undoManager) private var undoManager
+    @State private var selection = Set<UUID>()
+    @State private var anchor: UUID?
+    @State private var current: UUID?
+    @State private var playback: Task<Void, Never>?
+    @State private var work: Task<Void, Never>?
+    @State private var playing = false
+    @State private var repeatPreview = true
+    @State private var lockRatio = true
+    @State private var zoom = 0
+    @State private var grid = false
+    @State private var thumbSize = 88.0
+    @State private var draggedID: UUID?
+    @State private var dropHighlight: UUID?
+    @State private var status = ""
+    @State private var error: String?
+    @State private var busy = false
+    @State private var confirmReplace = false
+    @State private var showGIFExport = false
+    @State private var showPNGExport = false
+    @State private var previewImage: CGImage?
+    @State private var sourceURLs = Set<URL>()
+    @State private var previewTask: Task<Void, Never>?
+
+    private var animation: GIFCore.Animation { document.animation }
+    private var frames: [Frame] { animation.frames }
+    private var index: Int { current.flatMap { id in frames.firstIndex { $0.id == id } } ?? 0 }
+    private var activeFrame: Frame? { frames.indices.contains(index) ? frames[index] : nil }
+    private var selectedIDs: Set<UUID> {
+        selection.isEmpty ? Set(activeFrame.map { [$0.id] } ?? []) : selection
+    }
+    private var hasFrames: Bool { !frames.isEmpty }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HSplitView {
+                preview
+                    .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+                inspector
+                    .frame(minWidth: 275, idealWidth: 295, maxWidth: 340)
+            }
+            Divider()
+            timeline
+                .frame(minHeight: 160, idealHeight: grid ? 260 : 180, maxHeight: grid ? 330 : 210)
+            Divider()
+            statusBar
+        }
+        .background(EditorTheme.surface)
+        .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button { requestReplace() } label: { HStack(spacing: 5) { Image(systemName: "folder"); Text("開啟") } }
+                Button { chooseFiles(.insert) } label: { HStack(spacing: 5) { Image(systemName: "plus.rectangle.on.rectangle"); Text("加入圖片") } }
+            }
+            ToolbarItemGroup {
+                Button { undoManager?.undo() } label: { Label("復原", systemImage: "arrow.uturn.backward") }
+                    .disabled(undoManager?.canUndo != true)
+                Button { undoManager?.redo() } label: { Label("重做", systemImage: "arrow.uturn.forward") }
+                    .disabled(undoManager?.canRedo != true)
+                Button { stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
+                    .disabled(!hasFrames)
+                Button { stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!hasFrames)
+            }
+        }
+        .disabled(busy)
+        .overlay {
+            if busy {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("正在讀取圖片…").font(.headline)
+                    Button("取消") { work?.cancel() }
+                }
+                .padding(24)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .shadow(radius: 12)
+                .disabled(false)
+            }
+        }
+        .alert("無法完成操作", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("好") { error = nil }
+        } message: { Text(error ?? "") }
+        .confirmationDialog("要替換目前的畫面嗎？", isPresented: $confirmReplace, titleVisibility: .visible) {
+            Button("開啟並替換", role: .destructive) { chooseFiles(.replace) }
+            Button("取消", role: .cancel) {}
+        } message: { Text("目前的畫面會被新檔案取代。你可以使用復原取回原本的內容。") }
+        .sheet(isPresented: $showGIFExport) {
+            GIFExportView(animation: animation, sourceURLs: sourceURLs) { status = $0 }
+        }
+        .sheet(isPresented: $showPNGExport) {
+            PNGExportView(animation: animation, sourceURLs: sourceURLs, current: activeFrame?.id, selection: selectedIDs) { status = $0 }
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            receiveFiles(providers)
+        }
+        .onAppear { reconcileSelection(); updatePreview() }
+        .onChange(of: animation) { _, _ in reconcileSelection(); updatePreview() }
+        .onChange(of: current) { _, _ in updatePreview() }
+        .onDisappear { stop(); work?.cancel(); previewTask?.cancel() }
+    }
+
+    private var preview: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label("預覽", systemImage: "play.rectangle")
+                    .font(.headline)
+                Spacer()
+                Picker("預覽縮放", selection: $zoom) {
+                    Text("符合視窗").tag(0)
+                    ForEach([25, 50, 100, 200, 400], id: \.self) { Text("\($0)%").tag($0) }
+                }
+                .labelsHidden()
+                .frame(width: 116)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            if hasFrames {
+                GeometryReader { proxy in
+                    let available = CGSize(width: max(1, proxy.size.width - 48), height: max(1, proxy.size.height - 48))
+                    let factor = zoom == 0 ? min(available.width / CGFloat(animation.width), available.height / CGFloat(animation.height)) : CGFloat(zoom) / 100
+                    let size = CGSize(width: max(1, CGFloat(animation.width) * factor), height: max(1, CGFloat(animation.height) * factor))
+                    ScrollView([.horizontal, .vertical]) {
+                        ZStack {
+                            Checkerboard()
+                            if let previewImage {
+                                Image(decorative: previewImage, scale: 1)
+                                    .resizable()
+                                    .interpolation(animation.resampling == .pixel ? .none : .high)
+                            } else {
+                                ProgressView()
+                            }
+                        }
+                        .frame(width: size.width, height: size.height)
+                        .overlay(Rectangle().strokeBorder(.black.opacity(0.15), lineWidth: 1))
+                        .frame(minWidth: available.width, minHeight: available.height)
+                        .padding(24)
+                    }
+                }
+                playbackControls
+            } else {
+                VStack(spacing: 16) {
+                    Image(systemName: "film.stack")
+                        .font(.system(size: 46, weight: .light))
+                        .foregroundStyle(EditorTheme.accent)
+                    Text("從一張圖片開始").font(.title2.weight(.semibold))
+                    Text("開啟 GIF 拆解畫面，或加入多張圖片製作動畫。")
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    HStack {
+                        Button("開啟 GIF") { chooseFiles(.replace) }
+                            .buttonStyle(.borderedProminent)
+                        Button("加入圖片") { chooseFiles(.insert) }
+                    }
+                    Text("也可以將檔案拖曳到這裡")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(24)
+            }
+        }
+    }
+
+    private var playbackControls: some View {
+        VStack(spacing: 8) {
+            Slider(value: Binding(get: { Double(index) }, set: { stop(); focus(at: Int($0.rounded())) }), in: 0...Double(max(1, frames.count - 1)), step: 1)
+                .disabled(frames.count < 2)
+                .accessibilityLabel("播放進度")
+            HStack(spacing: 14) {
+                Text("\(index + 1) / \(frames.count) 幀")
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                transport("backward.end.fill", "第一幀") { stop(); focus(at: 0) }
+                transport("backward.frame.fill", "上一幀") { stop(); focus(at: index - 1) }
+                transport(playing ? "pause.fill" : "play.fill", playing ? "暫停" : "播放") { playing ? stop() : play() }
+                    .font(.title2)
+                    .keyboardShortcut(.space, modifiers: [])
+                transport("forward.frame.fill", "下一幀") { stop(); focus(at: index + 1) }
+                transport("forward.end.fill", "最後一幀") { stop(); focus(at: frames.count - 1) }
+                Spacer()
+                Toggle("循環預覽", isOn: $repeatPreview).toggleStyle(.checkbox)
+                    .help("關閉時依匯出播放次數停止；若設定無限循環，則預覽一次。")
+            }
+            HStack {
+                Text(String(format: "%.2f 秒 / %.2f 秒", elapsed, animation.duration))
+                Spacer()
+                Text("\(animation.width) × \(animation.height) px")
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .background(EditorTheme.panel)
+    }
+
+    private var elapsed: Double {
+        Double(frames.prefix(index).reduce(0) { $0 + animation.delay(for: $1) }) / 1000
+    }
+
+    private func transport(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol).frame(width: 24, height: 24) }
+            .buttonStyle(.plain)
+            .help(title)
+            .accessibilityLabel(title)
+    }
+
+    private var inspector: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("動畫設定").font(.headline)
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("播放時間", "clock")
+                    Picker("時間模式", selection: setting(\.timing)) {
+                        Text("逐幀時間").tag(TimingMode.individual)
+                        Text("固定 FPS").tag(TimingMode.fixed)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    if animation.timing == .fixed {
+                        HStack {
+                            Text("FPS")
+                            Spacer()
+                            TextField("FPS", value: Binding(get: { animation.fps }, set: { value in mutate { $0.fps = value.isFinite ? min(100, max(0.002, value)) : 10 } }), format: .number.precision(.fractionLength(0...3)))
+                                .multilineTextAlignment(.trailing)
+                                .frame(width: 88)
+                        }
+                        Text("實際每幀 \(activeFrame.map(animation.delay(for:)) ?? 100) ms")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("動畫長度")
+                        Spacer()
+                        Text(String(format: "%.2f 秒", animation.duration)).monospacedDigit()
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("選取畫面", "rectangle.stack")
+                    if hasFrames {
+                        Text("已選取 \(selectedIDs.count) 幀").font(.caption).foregroundStyle(.secondary)
+                        if animation.timing == .individual {
+                            DurationField(value: frames.first(where: { selectedIDs.contains($0.id) })?.milliseconds ?? 100, mixed: Set(frames.filter { selectedIDs.contains($0.id) }.map(\.milliseconds)).count > 1) { milliseconds in
+                                mutate { $0.setDuration(milliseconds, ids: selectedIDs) }
+                            }
+                            Text("GIF 以 10 ms 為時間單位。").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("目前使用固定 FPS。").foregroundStyle(.secondary).font(.caption)
+                        }
+                    } else {
+                        Text("尚未選取畫面").foregroundStyle(.secondary)
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("輸出尺寸", "aspectratio")
+                    HStack {
+                        Text("寬度")
+                        Spacer()
+                        TextField("寬度", value: dimension(width: true), format: .number.grouping(.never))
+                            .multilineTextAlignment(.trailing).frame(width: 76)
+                        Text("px").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("高度")
+                        Spacer()
+                        TextField("高度", value: dimension(width: false), format: .number.grouping(.never))
+                            .multilineTextAlignment(.trailing).frame(width: 76)
+                        Text("px").foregroundStyle(.secondary)
+                    }
+                    Toggle("鎖定長寬比例", isOn: $lockRatio)
+                    HStack {
+                        Text("縮放比例")
+                        Spacer()
+                        TextField("縮放比例", value: Binding(get: { Int((Double(animation.width) / Double(animation.originalWidth) * 100).rounded()) }, set: { value in
+                            let factor = min(Double(GIFCore.Animation.maximumDimension) / Double(max(animation.originalWidth, animation.originalHeight)), Double(min(819200, max(1, value))) / 100)
+                            mutate { $0.resize(width: Int((Double($0.originalWidth) * factor).rounded()), height: Int((Double($0.originalHeight) * factor).rounded())) }
+                        }), format: .number.grouping(.never))
+                        .multilineTextAlignment(.trailing).frame(width: 76)
+                        Text("%").foregroundStyle(.secondary)
+                    }
+                    Picker("畫面適配", selection: setting(\.fit)) {
+                        Text("等比例置入").tag(FitMode.contain)
+                        Text("等比例填滿").tag(FitMode.cover)
+                        Text("拉伸").tag(FitMode.stretch)
+                    }
+                    Picker("縮放品質", selection: setting(\.resampling)) {
+                        Text("平滑縮放").tag(Resampling.smooth)
+                        Text("像素保真").tag(Resampling.pixel)
+                    }
+                    Toggle("透明背景", isOn: Binding(get: { animation.background == nil }, set: { transparent in
+                        mutate { $0.background = transparent ? nil : RGBA(red: 1, green: 1, blue: 1) }
+                    }))
+                    if let background = animation.background {
+                        ColorPicker("背景顏色", selection: Binding(get: { Color(cgColor: background.color) }, set: { color in
+                            if let converted = NSColor(color).usingColorSpace(.sRGB) {
+                                mutate { $0.background = RGBA(red: converted.redComponent, green: converted.greenComponent, blue: converted.blueComponent) }
+                            }
+                        }), supportsOpacity: false)
+                    }
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    sectionTitle("匯出循環", "repeat")
+                    Picker("播放方式", selection: Binding(get: { animation.plays == 0 ? 0 : animation.plays == 1 ? 1 : 2 }, set: { value in
+                        mutate { $0.plays = value == 2 ? 2 : value }
+                    })) {
+                        Text("無限循環").tag(0)
+                        Text("播放一次").tag(1)
+                        Text("指定次數").tag(2)
+                    }
+                    if animation.plays > 1 {
+                        HStack {
+                            Text("總播放次數")
+                            Spacer()
+                            TextField("次數", value: Binding(get: { animation.plays }, set: { n in mutate { $0.plays = min(65536, max(2, n)) } }), format: .number.grouping(.never))
+                                .frame(width: 76)
+                        }
+                    }
+                }
+
+            }
+            .padding(16)
+            .disabled(!hasFrames)
+        }
+        .background(EditorTheme.panel)
+    }
+
+    private func sectionTitle(_ title: String, _ icon: String) -> some View {
+        Label(title, systemImage: icon).font(.subheadline.weight(.semibold))
+    }
+
+    private func setting<T>(_ path: WritableKeyPath<GIFCore.Animation, T>) -> Binding<T> {
+        Binding(get: { animation[keyPath: path] }, set: { value in mutate { $0[keyPath: path] = value } })
+    }
+
+    private func dimension(width: Bool) -> Binding<Int> {
+        Binding(get: { width ? animation.width : animation.height }, set: { value in
+            let number = min(GIFCore.Animation.maximumDimension, max(1, value))
+            mutate { a in
+                let ratio = Double(a.width) / Double(a.height)
+                if width {
+                    let adjustedWidth = lockRatio ? min(number, max(1, Int((Double(GIFCore.Animation.maximumDimension) * ratio).rounded()))) : number
+                    a.resize(width: adjustedWidth, height: lockRatio ? Int((Double(adjustedWidth) / ratio).rounded()) : a.height)
+                } else {
+                    let adjustedHeight = lockRatio ? min(number, max(1, Int((Double(GIFCore.Animation.maximumDimension) / ratio).rounded()))) : number
+                    a.resize(width: lockRatio ? Int((Double(adjustedHeight) * ratio).rounded()) : a.width, height: adjustedHeight)
+                }
+            }
+        })
+    }
+
+    private var timeline: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("畫面序列").font(.headline)
+                Text("\(frames.count) 幀").foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+                Button { chooseFiles(.insert) } label: { Label("插入", systemImage: "plus") }
+                Button { mutate { selection = $0.duplicate(ids: selectedIDs) }; current = frames.first(where: { selection.contains($0.id) })?.id } label: { Label("複製", systemImage: "plus.square.on.square") }
+                    .disabled(!hasFrames)
+                Button { let ids = selectedIDs; mutate { $0.frames.removeAll { ids.contains($0.id) } } } label: { Label("刪除", systemImage: "trash") }
+                    .disabled(!hasFrames)
+                Menu {
+                    Button("反轉全部") { mutate { $0.reverse(ids: []) } }
+                    Button("反轉選取") { let ids = selectedIDs; mutate { $0.reverse(ids: ids) } }
+                        .disabled(selectedIDs.count < 2)
+                } label: { Label("反轉", systemImage: "arrow.left.arrow.right") }
+                .fixedSize()
+                .disabled(frames.count < 2)
+                Divider().frame(height: 20)
+                Button { grid.toggle() } label: { Image(systemName: grid ? "film" : "square.grid.2x2") }
+                    .help(grid ? "序列檢視" : "網格檢視")
+                Slider(value: $thumbSize, in: 56...128).frame(width: 72)
+                    .accessibilityLabel("縮圖大小")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            Divider()
+            if frames.isEmpty {
+                Text("加入圖片後，即可拖曳縮圖調整播放順序。")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if grid {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: thumbSize + 16), spacing: 8)], spacing: 8) { frameTiles; endDrop }
+                        .padding(12)
+                }
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 8) { frameTiles; endDrop }
+                        .padding(12)
+                }
+            }
+        }
+        .background(EditorTheme.panel)
+    }
+
+    private var frameTiles: some View {
+        ForEach(Array(frames.enumerated()), id: \.element.id) { offset, frame in
+            FrameTile(frame: frame, number: offset + 1, delay: animation.delay(for: frame), size: thumbSize, selected: selection.contains(frame.id), active: frame.id == activeFrame?.id)
+                .onTapGesture { select(frame.id) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("第 \(offset + 1) 幀，\(animation.delay(for: frame)) 毫秒")
+                .accessibilityAddTraits(selection.contains(frame.id) ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { select(frame.id) }
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dropHighlight == frame.id ? EditorTheme.accent : Color.clear, lineWidth: 3))
+                .onDrag {
+                    stop()
+                    if !selection.contains(frame.id) { selection = [frame.id] }
+                    draggedID = frame.id
+                    let provider = NSItemProvider()
+                    provider.registerDataRepresentation(forTypeIdentifier: UTType.gifMasterFrame.identifier, visibility: .ownProcess) { completion in
+                        completion(Data(frame.id.uuidString.utf8), nil)
+                        return nil
+                    }
+                    return provider
+                }
+                .onDrop(of: [.gifMasterFrame], delegate: FrameDrop(target: frame.id, dragged: $draggedID, highlight: $dropHighlight) { target in
+                    reorder(beforeOrAfter: target)
+                })
+                .contextMenu {
+                    Button("向左移動") { moveOne(frame.id, direction: -1) }
+                    Button("向右移動") { moveOne(frame.id, direction: 1) }
+                    Button("匯出此畫面") { stop(); current = frame.id; selection = [frame.id]; showPNGExport = true }
+                }
+        }
+    }
+
+    private var endDrop: some View {
+        Image(systemName: "plus")
+            .foregroundStyle(.secondary)
+            .frame(width: 32, height: thumbSize)
+            .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
+            .onTapGesture { chooseFiles(.insert) }
+            .onDrop(of: [.gifMasterFrame], delegate: FrameDrop(target: nil, dragged: $draggedID, highlight: $dropHighlight) { target in
+                reorder(beforeOrAfter: target)
+            })
+            .accessibilityLabel("加入畫面或移到最後")
+    }
+
+    private var statusBar: some View {
+        HStack {
+            Text(status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status)
+                .lineLimit(1).truncationMode(.middle)
+            Spacer()
+            if hasFrames { Text("\(selectedIDs.count) 個已選取") }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 7)
+    }
+
+    private func mutate(_ action: (inout GIFCore.Animation) -> Void) {
+        stop()
+        var next = animation
+        action(&next)
+        if next != animation { document.animation = next }
+    }
+
+    private func reorder(beforeOrAfter target: UUID?) {
+        let ids = selection
+        if let target, ids.contains(target) { return }
+        var insertion = target
+        if let source = draggedID, let sourceIndex = frames.firstIndex(where: { $0.id == source }),
+           let target, let targetIndex = frames.firstIndex(where: { $0.id == target }), sourceIndex < targetIndex {
+            insertion = frames.dropFirst(targetIndex + 1).first(where: { !ids.contains($0.id) })?.id
+        }
+        mutate { $0.move(ids: ids, before: insertion) }
+    }
+
+    private func moveOne(_ id: UUID, direction: Int) {
+        guard let i = frames.firstIndex(where: { $0.id == id }) else { return }
+        let next = i + direction
+        guard frames.indices.contains(next) else { return }
+        mutate { $0.frames.swapAt(i, next) }
+    }
+
+    private func reconcileSelection() {
+        let valid = Set(frames.map(\.id))
+        selection.formIntersection(valid)
+        if current.map({ !valid.contains($0) }) ?? true { current = frames.first?.id }
+        if selection.isEmpty, let current { selection = [current] }
+    }
+
+    private func focus(at index: Int) {
+        guard !frames.isEmpty else { return }
+        current = frames[min(frames.count - 1, max(0, index))].id
+        if let current { selection = [current]; anchor = current }
+    }
+
+    private func select(_ id: UUID) {
+        stop()
+        let modifiers = NSEvent.modifierFlags
+        if modifiers.contains(.shift), let anchor, let a = frames.firstIndex(where: { $0.id == anchor }), let b = frames.firstIndex(where: { $0.id == id }) {
+            selection = Set(frames[min(a, b)...max(a, b)].map(\.id))
+        } else if modifiers.contains(.command) {
+            if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+            anchor = id
+        } else {
+            selection = [id]
+            anchor = id
+        }
+        if selection.isEmpty { selection = [id] }
+        current = selection.contains(id) ? id : frames.first(where: { selection.contains($0.id) })?.id
+    }
+
+    private func updatePreview() {
+        previewTask?.cancel()
+        guard let frame = activeFrame else { previewImage = nil; return }
+        let snapshot = animation
+        previewTask = Task {
+            do {
+                let rendered = try await Task.detached(priority: .userInitiated) { try ImageCodec.render(frame, using: snapshot) }.value
+                guard !Task.isCancelled else { return }
+                previewImage = rendered
+            } catch {
+                guard !Task.isCancelled else { return }
+                previewImage = nil
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func play() {
+        guard hasFrames else { return }
+        stop()
+        if index == frames.count - 1 { focus(at: 0) }
+        playing = true
+        playback = Task {
+            var completed = 0
+            while !Task.isCancelled, let frame = activeFrame {
+                let milliseconds = animation.delay(for: frame)
+                do { try await Task.sleep(for: .milliseconds(milliseconds)) } catch { return }
+                guard !Task.isCancelled else { return }
+                if index == frames.count - 1 {
+                    completed += 1
+                    if !repeatPreview && completed >= max(1, animation.plays) { playing = false; if let current { selection = [current] }; return }
+                    current = frames.first?.id
+                } else { current = frames[index + 1].id }
+            }
+            playing = false
+        }
+    }
+
+    private func stop() {
+        if playing, let current { selection = [current] }
+        playback?.cancel()
+        playback = nil
+        playing = false
+    }
+
+    private func requestReplace() {
+        if hasFrames { confirmReplace = true } else { chooseFiles(.replace) }
+    }
+
+    private func chooseFiles(_ mode: ImportAction) {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.gif, .png, .jpeg, .webP, .heic, .tiff]
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.message = "選擇 GIF 或圖片檔案"
+        if panel.runModal() == .OK { importFiles(panel.urls, mode: mode) }
+    }
+
+    private func importFiles(_ urls: [URL], mode: ImportAction) {
+        guard !busy, !urls.isEmpty else { return }
+        let replacing = mode == .replace || frames.isEmpty
+        stop()
+        busy = true
+        let worker = Task.detached(priority: .userInitiated) { try ImageCodec.read(urls) }
+        work = Task {
+            defer { busy = false; work = nil }
+            do {
+                let incoming = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+                try Task.checkCancellation()
+                if replacing {
+                    document.animation = incoming
+                } else {
+                    let position = min(index + 1, frames.count)
+                    mutate { $0.frames.insert(contentsOf: incoming.frames, at: position) }
+                }
+                sourceURLs.formUnion(urls.map { $0.standardizedFileURL.resolvingSymlinksInPath() })
+                current = incoming.frames.first?.id
+                selection = replacing ? Set(current.map { [$0] } ?? []) : Set(incoming.frames.map(\.id))
+                anchor = current
+                status = "已加入 \(incoming.frames.count) 幀"
+            } catch is CancellationError {
+                status = "已取消匯入"
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func receiveFiles(_ providers: [NSItemProvider]) -> Bool {
+        guard !busy else { return false }
+        let acceptable = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) }
+        guard !acceptable.isEmpty else { return false }
+        Task {
+            var urls: [URL] = []
+            for provider in acceptable {
+                if let value = try? await provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier) {
+                    if let url = value as? URL { urls.append(url) }
+                    else if let data = value as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) { urls.append(url) }
+                    else if let string = value as? String, let url = URL(string: string), url.isFileURL { urls.append(url) }
+                }
+            }
+            guard urls.count == acceptable.count else { error = "無法讀取拖曳的檔案，請使用選檔按鈕重試。"; return }
+            importFiles(urls, mode: .insert)
+        }
+        return true
+    }
+}
+
+struct Checkerboard: View {
+    private static let pattern: CGImage? = {
+        guard let context = CGContext(data: nil, width: 20, height: 20, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        context.setFillColor(CGColor(gray: 0.86, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 20, height: 20))
+        context.setFillColor(CGColor(gray: 0.96, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
+        context.fill(CGRect(x: 10, y: 10, width: 10, height: 10))
+        return context.makeImage()
+    }()
+
+    var body: some View {
+        Group {
+            if let pattern = Self.pattern {
+                Rectangle().fill(ImagePaint(image: Image(decorative: pattern, scale: 1), scale: 1))
+            } else {
+                Rectangle().fill(Color(white: 0.9))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct FrameTile: View {
+    let frame: Frame
+    let number: Int
+    let delay: Int
+    let size: Double
+    let selected: Bool
+    let active: Bool
+    @State private var thumbnail: NSImage?
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ZStack {
+                Checkerboard()
+                if let thumbnail {
+                    Image(nsImage: thumbnail).resizable().interpolation(.none).scaledToFit()
+                }
+                if active {
+                    Image(systemName: "play.fill").font(.caption2)
+                        .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .padding(4)
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: 5))
+            HStack(spacing: 3) {
+                Text(String(format: "%03d", number)).fontWeight(.semibold)
+                Spacer(minLength: 0)
+                Text("\(delay)ms").foregroundStyle(.secondary)
+            }
+            .font(.caption2.monospacedDigit())
+            .frame(width: size)
+        }
+        .padding(6)
+        .background(selected ? EditorTheme.accent.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? EditorTheme.accent : EditorTheme.divider, lineWidth: selected ? 2 : 1))
+        .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .task(id: frame.id) { thumbnail = NSImage(data: frame.png) }
+    }
+}
+
+struct FrameDrop: DropDelegate {
+    let target: UUID?
+    @Binding var dragged: UUID?
+    @Binding var highlight: UUID?
+    let move: (UUID?) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool { dragged != nil }
+    func dropEntered(info: DropInfo) { highlight = target }
+    func dropExited(info: DropInfo) { if highlight == target { highlight = nil } }
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+    func performDrop(info: DropInfo) -> Bool {
+        guard dragged != nil else { return false }
+        move(target)
+        dragged = nil
+        highlight = nil
+        return true
+    }
+}
+
+struct DurationField: View {
+    let value: Int
+    let mixed: Bool
+    let apply: (Int) -> Void
+    @State private var text = ""
+
+    var body: some View {
+        HStack {
+            Text("顯示時間")
+            Spacer()
+            TextField(mixed ? "多種" : "時間", text: $text)
+                .multilineTextAlignment(.trailing)
+                .frame(width: 76)
+                .onSubmit { commit() }
+            Text("ms").foregroundStyle(.secondary)
+            Button("套用") { commit() }.disabled(Int(text) == nil)
+        }
+        .onAppear { reset() }
+        .onChange(of: value) { _, _ in reset() }
+        .onChange(of: mixed) { _, _ in reset() }
+    }
+
+    private func reset() { text = mixed ? "" : String(value) }
+    private func commit() { if let n = Int(text) { apply(n); reset() } }
+}
