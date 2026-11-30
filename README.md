@@ -1,6 +1,6 @@
 # GIFMaster
 
-原生 macOS GIF 逐格編輯工具。開發版本 0.1.1，完整產品需求見 [SPEC.md](SPEC.md)。
+原生 macOS GIF 逐格編輯工具。開發版本 0.1.2，完整產品需求見 [SPEC.md](SPEC.md)。
 
 ## 啟動
 
@@ -11,7 +11,7 @@
 open dist/GIFMaster.app
 ```
 
-在 Xcode 中直接開啟此目錄的 `Package.swift` 可瀏覽原始碼。打包腳本會建立具備專案檔案類型註冊與本機臨時簽章的 .app；不是 Developer ID 公證版或 App Store 發布版本。
+在 Xcode 中直接開啟此目錄的 `Package.swift` 可瀏覽原始碼。打包腳本會建立具備專屬圖示（`Resources/AppIcon.icns`，原圖為 `Resources/AppIcon.png`）、專案檔案類型註冊與本機臨時簽章的 .app；不是 Developer ID 公證版或 App Store 發布版本。
 
 ## 操作
 
