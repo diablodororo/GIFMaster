@@ -14,12 +14,14 @@ public enum ProjectArchive {
               (0...65536).contains(decoded.plays),
               Set(decoded.frames.map(\.id)).count == decoded.frames.count else { throw CodecError.invalidProject }
         for index in decoded.frames.indices {
-            let id = decoded.frames[index].id
-            if decoded.frames[index].isBlank {
+            let frame = decoded.frames[index]
+            guard frame.objects.allSatisfy(\.isValid), Set(frame.objects.map(\.id)).count == frame.objects.count,
+                  !frame.isBlank || (!frame.isDrawingCanvas && frame.objects.isEmpty) else { throw CodecError.invalidProject }
+            if frame.isBlank || frame.isDrawingCanvas {
                 decoded.frames[index].png = Data()
                 continue
             }
-            guard let data = images[id.uuidString + ".png"]?.regularFileContents else { throw CodecError.invalidProject }
+            guard let data = images[sourceName(frame)]?.regularFileContents else { throw CodecError.invalidProject }
             _ = try ImageCodec.image(data)
             decoded.frames[index].png = data
         }
@@ -27,12 +29,16 @@ public enum ProjectArchive {
     }
 
 
+    private static func sourceName(_ frame: Frame) -> String {
+        frame.id.uuidString + (frame.objects.isEmpty ? ".png" : "-source.png")
+    }
+
     public static func write(_ animation: Animation) throws -> FileWrapper {
         var manifest = animation
         var images: [String: FileWrapper] = [:]
         for index in manifest.frames.indices {
             let frame = manifest.frames[index]
-            if !frame.isBlank { images[frame.id.uuidString + ".png"] = FileWrapper(regularFileWithContents: frame.png) }
+            if !frame.isBlank && !frame.isDrawingCanvas { images[sourceName(frame)] = FileWrapper(regularFileWithContents: frame.png) }
             manifest.frames[index].png = Data()
         }
         let encoder = JSONEncoder()

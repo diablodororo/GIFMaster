@@ -44,6 +44,11 @@ struct EditorView: View {
     @State private var previewImage: CGImage?
     @State private var sourceURLs = Set<URL>()
     @State private var previewTask: Task<Void, Never>?
+    @StateObject private var drawingSession = DrawingSession()
+    @State private var drawingMode = false
+    @State private var showNewCanvas = false
+    @State private var blankDrawingTarget: UUID?
+    @State private var textTarget: TextDrawingTarget?
 
     private var animation: GIFCore.Animation { document.animation }
     private var frames: [Frame] { animation.frames }
@@ -55,13 +60,29 @@ struct EditorView: View {
     private var hasFrames: Bool { !frames.isEmpty }
     private var hasImages: Bool { frames.contains { !$0.isBlank } }
     private var hasBlanks: Bool { animation.blankCount > 0 }
+    private var isDrawing: Bool { drawingMode && activeFrame?.isBlank == false }
+    private var previousDrawingFrame: Frame? {
+        guard index > 0, !frames[index - 1].isBlank else { return nil }
+        return frames[index - 1]
+    }
+    private var canvasSettings: GIFCore.Animation {
+        var canvas = animation
+        canvas.frames = []
+        return canvas
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             HSplitView {
                 preview
                     .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
-                inspector
+                Group {
+                    if isDrawing, let frame = activeFrame {
+                        DrawingInspector(session: drawingSession, frame: frame, change: { commitDrawing($0, for: frame.id) }, editText: { openText($0, frameID: frame.id, existing: true) })
+                    } else {
+                        inspector
+                    }
+                }
                     .frame(minWidth: 275, idealWidth: 295, maxWidth: 340)
             }
             Divider()
@@ -81,9 +102,9 @@ struct EditorView: View {
                     .disabled(undoManager?.canUndo != true)
                 Button { undoManager?.redo() } label: { Label("重做", systemImage: "arrow.uturn.forward") }
                     .disabled(undoManager?.canRedo != true)
-                Button { stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
+                Button { endDrawing(); stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
                     .disabled(!hasImages)
-                Button { stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
+                Button { endDrawing(); stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
                     .buttonStyle(.borderedProminent)
                     .disabled(!hasFrames || hasBlanks)
                     .help(hasBlanks ? "請先填入或刪除空白幀" : "匯出 GIF")
@@ -110,6 +131,37 @@ struct EditorView: View {
             Button("開啟並替換", role: .destructive) { chooseFiles(.replace) }
             Button("取消", role: .cancel) {}
         } message: { Text("目前的畫面會被新檔案取代。你可以使用復原取回原本的內容。") }
+        .sheet(isPresented: $showNewCanvas) {
+            NewCanvasSheet { width, height, background in
+                var next = GIFCore.Animation()
+                next.originalWidth = width
+                next.originalHeight = height
+                next.resize(width: width, height: height)
+                next.background = background
+                next.timing = .fixed
+                next.fps = 10
+                let id = next.insertCanvas(after: nil)
+                document.animation = next
+                focusDrawing(id)
+            }
+        }
+        .confirmationDialog("將空白幀轉為繪圖畫布？", isPresented: Binding(get: { blankDrawingTarget != nil }, set: { if !$0 { blankDrawingTarget = nil } }), titleVisibility: .visible, presenting: blankDrawingTarget) { id in
+            Button("開始繪圖") { fillDrawingCanvas(id) }
+            Button("取消", role: .cancel) {}
+        } message: { _ in Text("此幀將成為可播放的畫面。可以使用復原回到未填入的空白幀。") }
+        .sheet(item: $textTarget) { target in
+            DrawingTextSheet(target: target) { object in
+                guard let frame = frames.first(where: { $0.id == target.frameID }) else { return }
+                var objects = frame.objects
+                if target.existing {
+                    guard let index = objects.firstIndex(where: { $0.id == object.id }) else { return }
+                    objects[index] = object
+                } else { objects.append(object) }
+                commitDrawing(objects, for: target.frameID)
+                drawingSession.choose(.select)
+                drawingSession.selectedID = object.id
+            }
+        }
         .sheet(isPresented: $showGIFExport) {
             GIFExportView(animation: animation, sourceURLs: sourceURLs) { status = $0 }
         }
@@ -130,15 +182,21 @@ struct EditorView: View {
             receiveFiles(providers)
         }
         .onAppear { reconcileSelection(); updatePreview() }
-        .onChange(of: animation) { _, _ in reconcileSelection(); updatePreview() }
-        .onChange(of: current) { _, _ in updatePreview() }
+        .onChange(of: animation) { _, _ in
+            reconcileSelection()
+            if !hasFrames { endDrawing() }
+            if let id = drawingSession.selectedID, activeFrame?.objects.contains(where: { $0.id == id }) != true { drawingSession.selectedID = nil }
+            updatePreview()
+        }
+        .onChange(of: current) { _, _ in drawingSession.selectedID = nil; updatePreview() }
+        .onChange(of: drawingMode) { _, _ in updatePreview() }
         .onDisappear { stop(); work?.cancel(); previewTask?.cancel() }
     }
 
     private var preview: some View {
         VStack(spacing: 0) {
             HStack {
-                Label("預覽", systemImage: "play.rectangle")
+                Label(isDrawing ? "編輯畫面 · 第 \(index + 1) 幀" : "預覽", systemImage: isDrawing ? "pencil.and.outline" : "play.rectangle")
                     .font(.headline)
                 Spacer()
                 Picker("預覽縮放", selection: $zoom) {
@@ -147,12 +205,20 @@ struct EditorView: View {
                 }
                 .labelsHidden()
                 .frame(width: 116)
+                if drawingMode {
+                    Button("完成") { endDrawing() }.buttonStyle(.borderedProminent)
+                } else if let frame = activeFrame, !frame.isBlank {
+                    Button { startDrawing() } label: { Label("編輯畫面", systemImage: "pencil") }
+                }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             Divider()
             if hasFrames {
-                if let frame = activeFrame, frame.isBlank {
+                if isDrawing, let frame = activeFrame {
+                    drawingToolbar
+                    drawingWorkspace(frame)
+                } else if let frame = activeFrame, frame.isBlank {
                     blankPreview(frame)
                 } else {
                     GeometryReader { proxy in
@@ -177,20 +243,22 @@ struct EditorView: View {
                         }
                     }
                 }
-                playbackControls
+                if !drawingMode { playbackControls }
             } else {
                 VStack(spacing: 16) {
                     Image(systemName: "film.stack")
                         .font(.system(size: 46, weight: .light))
                         .foregroundStyle(EditorTheme.accent)
-                    Text("從一張圖片開始").font(.title2.weight(.semibold))
-                    Text("開啟 GIF 拆解畫面，或加入多張圖片製作動畫。")
+                    Text("從圖片或畫布開始").font(.title2.weight(.semibold))
+                    Text("開啟 GIF、加入圖片，或直接繪製逐格動畫。")
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     HStack {
                         Button("開啟 GIF") { chooseFiles(.replace) }
                             .buttonStyle(.borderedProminent)
                         Button("加入圖片") { chooseFiles(.insert) }
+                        Button("新建畫布") { showNewCanvas = true }
+                            .buttonStyle(.borderedProminent)
                     }
                     Text("也可以將檔案拖曳到這裡")
                         .font(.caption)
@@ -207,10 +275,11 @@ struct EditorView: View {
         return VStack(spacing: 14) {
             Image(systemName: "rectangle.dashed").font(.system(size: 44, weight: .light)).foregroundStyle(EditorTheme.accent)
             Text("空白幀").font(.title2.weight(.semibold))
-            Text("匯入一張圖片，或使用 AI 繪製中間動作。")
+            Text("匯入圖片、使用 AI 補幀，或直接在畫布上繪圖。")
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack(spacing: 10) {
                 Button { importIntoBlank(frame.id) } label: { Label("匯入圖片…", systemImage: "photo.badge.plus") }
+                Button { blankDrawingTarget = frame.id } label: { Label("開始繪圖", systemImage: "paintbrush.pointed") }
                 Button { openAI(frame.id) } label: { Label("AI 補幀…", systemImage: "sparkles") }
                     .buttonStyle(.borderedProminent).disabled(!canGenerate)
             }
@@ -223,6 +292,105 @@ struct EditorView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(24)
+    }
+
+    private var drawingToolbar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(DrawingTool.allCases, id: \.self) { tool in
+                    Button { drawingSession.choose(tool) } label: {
+                        Label(tool.title, systemImage: tool.icon)
+                            .padding(.horizontal, 4).padding(.vertical, 5)
+                            .background(drawingSession.tool == tool ? EditorTheme.accent.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .help(tool.hint)
+                    .accessibilityAddTraits(drawingSession.tool == tool ? .isSelected : [])
+                }
+                Divider().frame(height: 24)
+                Button { drawingSession.onion.toggle() } label: {
+                    Label("洋蔥皮", systemImage: "square.on.square")
+                        .padding(5)
+                        .background(drawingSession.onion ? EditorTheme.accent.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help("半透明顯示前一幀")
+                .accessibilityAddTraits(drawingSession.onion ? .isSelected : [])
+            }
+            .padding(.horizontal, 12).padding(.vertical, 5)
+        }
+        .background(EditorTheme.panel)
+    }
+
+    private func drawingWorkspace(_ frame: Frame) -> some View {
+        GeometryReader { proxy in
+            let available = CGSize(width: max(1, proxy.size.width - 48), height: max(1, proxy.size.height - 48))
+            let factor = zoom == 0 ? min(available.width / CGFloat(animation.width), available.height / CGFloat(animation.height)) : CGFloat(zoom) / 100
+            let size = CGSize(width: max(1, CGFloat(animation.width) * factor), height: max(1, CGFloat(animation.height) * factor))
+            ScrollView([.horizontal, .vertical]) {
+                ZStack {
+                    Checkerboard()
+                    DrawingCanvas(frame: frame, animation: canvasSettings, previous: previousDrawingFrame, session: drawingSession, change: { commitDrawing($0, for: frame.id) }, textAt: { point in
+                        openText(DrawingObject(kind: .text, points: [point], style: drawingSession.style), frameID: frame.id, existing: false)
+                    }, editText: { openText($0, frameID: frame.id, existing: true) })
+                }
+                .frame(width: size.width, height: size.height)
+                .overlay(Rectangle().strokeBorder(EditorTheme.divider).allowsHitTesting(false))
+                .frame(minWidth: available.width, minHeight: available.height)
+                .padding(24)
+            }
+        }
+    }
+
+    private func startDrawing() {
+        stop()
+        drawingSession.selectedID = nil
+        drawingMode = true
+    }
+
+    private func endDrawing() {
+        drawingMode = false
+        drawingSession.selectedID = nil
+    }
+
+    private func focusDrawing(_ id: UUID) {
+        stop()
+        current = id
+        selection = [id]
+        anchor = id
+        startDrawing()
+    }
+
+    private func addDrawingCanvas() {
+        if frames.isEmpty { showNewCanvas = true; return }
+        var next = animation
+        let id = next.insertCanvas(after: activeFrame?.id)
+        document.animation = next
+        focusDrawing(id)
+        status = "已新增繪圖幀"
+    }
+
+    private func fillDrawingCanvas(_ id: UUID) {
+        var next = animation
+        do {
+            try next.fillBlankWithCanvas(id: id)
+            document.animation = next
+            focusDrawing(id)
+            status = "已建立繪圖畫布"
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func commitDrawing(_ objects: [DrawingObject], for id: UUID) {
+        guard activeFrame?.id == id else { return }
+        var next = animation
+        do {
+            try next.setObjects(objects, for: id)
+            if next != animation { document.animation = next }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func openText(_ object: DrawingObject, frameID: UUID, existing: Bool) {
+        textTarget = TextDrawingTarget(frameID: frameID, object: object, existing: existing)
     }
 
     private var playbackControls: some View {
@@ -423,6 +591,7 @@ struct EditorView: View {
                 Text("\(frames.count) 幀").foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button { chooseFiles(.insert) } label: { Label("插入", systemImage: "plus") }
+                Button { addDrawingCanvas() } label: { Label("新增畫布", systemImage: "paintbrush.pointed") }
                 Button { insertBlank(after: activeFrame?.id) } label: { Label("空白幀", systemImage: "rectangle.dashed") }
                     .help("在目前畫面後插入空白幀")
                     .accessibilityLabel("插入空白幀")
@@ -453,6 +622,7 @@ struct EditorView: View {
             } else {
                 TimelineSequence(
                     frames: frames,
+                    canvas: canvasSettings,
                     selected: selection,
                     active: activeFrame?.id,
                     size: thumbSize,
@@ -467,7 +637,7 @@ struct EditorView: View {
                     },
                     commit: { ids, target in mutate { $0.move(ids: ids, before: target) } },
                     moveOne: { id, direction in moveOne(id, direction: direction) },
-                    export: { id in stop(); current = id; selection = [id]; showPNGExport = true },
+                    export: { id in endDrawing(); stop(); current = id; selection = [id]; showPNGExport = true },
                     insert: { chooseFiles(.insert) },
                     insertBlank: { id in insertBlank(after: id) },
                     fillBlank: importIntoBlank,
@@ -481,7 +651,7 @@ struct EditorView: View {
 
     private var statusBar: some View {
         HStack {
-            Text(hasBlanks ? "\(animation.blankCount) 個空白幀 · 填入圖片或 AI 補幀後即可播放及匯出 GIF" : (status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status))
+            Text(hasBlanks ? "\(animation.blankCount) 個空白幀 · 填入圖片、手繪或 AI 補幀後即可播放及匯出 GIF" : (status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status))
                 .lineLimit(1).truncationMode(.middle)
             Spacer()
             if hasFrames { Text("\(selectedIDs.count) 個已選取") }
@@ -537,8 +707,8 @@ struct EditorView: View {
 
     private func updatePreview() {
         previewTask?.cancel()
-        guard let frame = activeFrame, !frame.isBlank else { previewImage = nil; return }
-        let snapshot = animation
+        guard !isDrawing, let frame = activeFrame, !frame.isBlank else { previewImage = nil; return }
+        let snapshot = canvasSettings
         previewTask = Task {
             do {
                 let rendered = try await Task.detached(priority: .userInitiated) { try ImageCodec.render(frame, using: snapshot) }.value
@@ -554,6 +724,7 @@ struct EditorView: View {
 
     private func play() {
         guard hasFrames, !hasBlanks else { return }
+        endDrawing()
         stop()
         if index == frames.count - 1 { focus(at: 0) }
         playing = true
@@ -597,6 +768,7 @@ struct EditorView: View {
             error = "AI 補幀需要前後相鄰各一張已填入的影格。"
             return
         }
+        endDrawing()
         current = id
         selection = [id]
         aiTarget = AIFrameTarget(id: id, references: references, animation: animation)
@@ -668,6 +840,7 @@ struct EditorView: View {
                 let incoming = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
                 try Task.checkCancellation()
                 if replacing {
+                    endDrawing()
                     document.animation = incoming
                 } else {
                     let position = min(index + 1, frames.count)
@@ -729,8 +902,14 @@ struct Checkerboard: View {
     }
 }
 
+private struct TileRenderKey: Equatable {
+    let frame: Frame
+    let canvas: GIFCore.Animation
+}
+
 struct FrameTile: View {
     let frame: Frame
+    let canvas: GIFCore.Animation
     let number: Int
     let delay: Int
     let size: Double
@@ -754,6 +933,12 @@ struct FrameTile: View {
                 } else if let thumbnail {
                     Image(nsImage: thumbnail).resizable().interpolation(.none).scaledToFit()
                 }
+                if frame.hasDrawingContent {
+                    Image(systemName: "pencil").font(.caption2)
+                        .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(4)
+                }
                 if active {
                     Image(systemName: "play.fill").font(.caption2)
                         .padding(4).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 4))
@@ -774,9 +959,14 @@ struct FrameTile: View {
         .padding(6)
         .background(selected ? EditorTheme.accent.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? EditorTheme.accent : EditorTheme.divider, lineWidth: selected ? 2 : 1))
-        .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒")
+        .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒\(frame.isDrawingCanvas ? "，繪圖幀" : frame.isBlank ? "，空白幀" : "")")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .task(id: frame.png) { thumbnail = frame.isBlank ? nil : NSImage(data: frame.png) }
+        .task(id: TileRenderKey(frame: frame, canvas: canvas)) {
+            guard !frame.isBlank else { thumbnail = nil; return }
+            let rendered = await Task.detached(priority: .utility) { try? ImageCodec.thumbnail(frame, using: canvas, maximum: 240) }.value
+            guard !Task.isCancelled else { return }
+            thumbnail = rendered.map { NSImage(cgImage: $0, size: .zero) }
+        }
     }
 }
 

@@ -101,11 +101,16 @@ public enum AIInbetween {
         return try ImageCodec.png(ImageCodec.image(image))
     }
 
-    public static func generate(model: AIImageModel, apiKey: String, references: InbetweenReferences, animation: Animation, instruction: String, promptTemplate: String = defaultPromptTemplate, transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) async throws -> Data {
-        var referenceCanvas = animation
+    public static func referenceCanvas(for animation: Animation) -> Animation {
+        var canvas = animation
+        canvas.frames = []
         let scale = min(1.0, 1536.0 / Double(max(animation.originalWidth, animation.originalHeight)))
-        referenceCanvas.resize(width: max(1, Int(Double(animation.originalWidth) * scale)), height: max(1, Int(Double(animation.originalHeight) * scale)))
-        referenceCanvas.background = nil
+        canvas.resize(width: max(1, Int(Double(animation.originalWidth) * scale)), height: max(1, Int(Double(animation.originalHeight) * scale)))
+        return canvas
+    }
+
+    public static func generate(model: AIImageModel, apiKey: String, references: InbetweenReferences, animation: Animation, instruction: String, promptTemplate: String = defaultPromptTemplate, transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) async throws -> Data {
+        let referenceCanvas = referenceCanvas(for: animation)
         let previous = try ImageCodec.png(ImageCodec.render(references.previous, using: referenceCanvas))
         let next = try ImageCodec.png(ImageCodec.render(references.next, using: referenceCanvas))
         try Task.checkCancellation()

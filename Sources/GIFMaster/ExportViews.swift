@@ -126,6 +126,9 @@ struct PNGExportView: View {
                 Text("各畫面原始尺寸").tag(true)
             }
             .pickerStyle(.radioGroup)
+            if original && frames.contains(where: \.hasDrawingContent) {
+                Text("含繪圖或文字的畫面將使用原始專案畫布尺寸，保留全部新增內容。").font(.caption).foregroundStyle(.secondary)
+            }
             if frames.count > 1 {
                 TextField("檔名前綴", text: $folderName)
                 Text("將建立新資料夾，按照播放順序儲存 PNG。")
@@ -190,7 +193,7 @@ struct PNGExportView: View {
         let prefix = folderName
         let task = Task.detached(priority: .userInitiated) {
             if single, let frame = selected.first {
-                let data = useOriginal ? frame.png : try ImageCodec.png(ImageCodec.render(frame, using: snapshot))
+                let data = try ImageCodec.pngData(frame, using: snapshot, original: useOriginal)
                 try Task.checkCancellation()
                 try data.write(to: destination, options: .withoutOverwriting)
             } else {
@@ -199,7 +202,7 @@ struct PNGExportView: View {
                 do {
                     for (index, frame) in selected.enumerated() {
                         try Task.checkCancellation()
-                        let data = useOriginal ? frame.png : try ImageCodec.png(ImageCodec.render(frame, using: snapshot))
+                        let data = try ImageCodec.pngData(frame, using: snapshot, original: useOriginal)
                         let name = String(format: "%@_%03d.png", prefix, index + 1)
                         try data.write(to: temporary.appendingPathComponent(name), options: .withoutOverwriting)
                     }

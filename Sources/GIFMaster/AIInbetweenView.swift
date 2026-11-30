@@ -12,6 +12,8 @@ struct AIInbetweenView: View {
     @State private var model = AIImageModel.sunburst
     @State private var instruction = ""
     @State private var candidate: Data?
+    @State private var previousPreview: Data?
+    @State private var nextPreview: Data?
     @State private var candidateModel: AIImageModel?
     @State private var worker: Task<Void, Never>?
     @State private var failure: String?
@@ -22,11 +24,11 @@ struct AIInbetweenView: View {
             Text("根據前後兩幀，繪製一張中間動作。原本的影格不會被修改。")
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
-                framePreview("前一幀", data: references.previous.png)
+                framePreview("前一幀", data: previousPreview)
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
                 framePreview("中間幀", data: candidate)
                 Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                framePreview("後一幀", data: references.next.png)
+                framePreview("後一幀", data: nextPreview)
             }
             Picker("生圖模型", selection: $model) {
                 ForEach(AIImageModel.allCases, id: \.self) { item in
@@ -73,6 +75,16 @@ struct AIInbetweenView: View {
         .padding(23)
         .frame(width: 720)
         .onAppear { model = AIImageModel(rawValue: defaultModel) ?? .sunburst }
+        .task {
+            let canvas = AIInbetween.referenceCanvas(for: animation)
+            let result = await Task.detached {
+                let a = try? ImageCodec.png(ImageCodec.thumbnail(references.previous, using: canvas, maximum: 512))
+                let b = try? ImageCodec.png(ImageCodec.thumbnail(references.next, using: canvas, maximum: 512))
+                return (a, b)
+            }.value
+            previousPreview = result.0
+            nextPreview = result.1
+        }
         .onDisappear { cancel() }
     }
 

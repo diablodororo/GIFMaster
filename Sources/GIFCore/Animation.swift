@@ -27,7 +27,7 @@ public struct RGBA: Codable, Equatable, Sendable {
     }
 
     public var color: CGColor {
-        CGColor(red: red, green: green, blue: blue, alpha: alpha)
+        CGColor(colorSpace: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(), components: [red, green, blue, alpha]) ?? CGColor(red: red, green: green, blue: blue, alpha: alpha)
     }
 }
 
@@ -37,15 +37,23 @@ public struct Frame: Identifiable, Codable, Equatable, Sendable {
     public var name: String
     public var milliseconds: Int
     public var placeholder: Bool?
+    public var drawingCanvas: Bool?
+    public var drawingObjects: [DrawingObject]?
+
+    public var objects: [DrawingObject] { drawingObjects ?? [] }
+    public var isDrawingCanvas: Bool { drawingCanvas == true }
+    public var hasDrawingContent: Bool { isDrawingCanvas || !objects.isEmpty }
 
     public var isBlank: Bool { placeholder == true }
 
-    public init(id: UUID = UUID(), png: Data, name: String, milliseconds: Int = 100, placeholder: Bool? = nil) {
+    public init(id: UUID = UUID(), png: Data, name: String, milliseconds: Int = 100, placeholder: Bool? = nil, drawingCanvas: Bool? = nil, drawingObjects: [DrawingObject]? = nil) {
         self.id = id
         self.png = png
         self.name = name
         self.milliseconds = milliseconds
         self.placeholder = placeholder
+        self.drawingCanvas = drawingCanvas
+        self.drawingObjects = drawingObjects
     }
 }
 
@@ -84,6 +92,28 @@ public struct Animation: Codable, Equatable, Sendable {
         let frame = Frame(png: Data(), name: "空白幀", milliseconds: duration, placeholder: true)
         frames.insert(frame, at: index)
         return frame.id
+    }
+
+    @discardableResult
+    public mutating func insertCanvas(after id: UUID?) -> UUID {
+        let index = id.flatMap { id in frames.firstIndex { $0.id == id } }.map { $0 + 1 } ?? frames.count
+        let duration = index > 0 ? frames[index - 1].milliseconds : 100
+        let frame = Frame(png: Data(), name: "繪圖幀", milliseconds: duration, drawingCanvas: true)
+        frames.insert(frame, at: index)
+        return frame.id
+    }
+
+    public mutating func fillBlankWithCanvas(id: UUID) throws {
+        guard let index = frames.firstIndex(where: { $0.id == id && $0.isBlank }) else { throw CodecError.invalidProject }
+        frames[index].placeholder = nil
+        frames[index].drawingCanvas = true
+        frames[index].name = "繪圖幀"
+    }
+
+    public mutating func setObjects(_ objects: [DrawingObject], for id: UUID) throws {
+        guard let index = frames.firstIndex(where: { $0.id == id && !$0.isBlank }),
+              objects.allSatisfy(\.isValid), Set(objects.map(\.id)).count == objects.count else { throw CodecError.invalidProject }
+        frames[index].drawingObjects = objects.isEmpty ? nil : objects
     }
 
     public func references(for id: UUID) -> InbetweenReferences? {

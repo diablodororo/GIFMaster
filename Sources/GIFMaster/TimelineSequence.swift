@@ -112,6 +112,7 @@ private struct TimelineMetrics {
 
 struct TimelineSequence: View {
     let frames: [Frame]
+    let canvas: GIFCore.Animation
     let selected: Set<UUID>
     let active: UUID?
     let size: CGFloat
@@ -191,7 +192,7 @@ struct TimelineSequence: View {
                 }
                 .overlay(alignment: .topLeading) {
                     if let source, let frame = frames.first(where: { $0.id == source }), let reorder, metrics.accepts(pointer) {
-                        FrameTile(frame: frame, number: (order.firstIndex(of: source) ?? 0) + 1, delay: delay(frame), size: size, selected: true, active: false)
+                        FrameTile(frame: frame, canvas: canvas, number: (order.firstIndex(of: source) ?? 0) + 1, delay: delay(frame), size: size, selected: true, active: false)
                             .frame(width: metrics.tileWidth, height: metrics.tileHeight)
                             .overlay(alignment: .topTrailing) {
                                 if reorder.moving.count > 1 {
@@ -236,7 +237,7 @@ struct TimelineSequence: View {
         let moving = Set(reorder?.moving ?? [])
         return ForEach(Array(displayed.enumerated()), id: \.element) { index, id in
             if let frame = lookup[id] {
-                FrameTile(frame: frame, number: index + 1, delay: delay(frame), size: size, selected: selected.contains(id), active: active == id)
+                FrameTile(frame: frame, canvas: canvas, number: index + 1, delay: delay(frame), size: size, selected: selected.contains(id), active: active == id)
                     .frame(width: metrics.tileWidth, height: metrics.tileHeight, alignment: .top)
                     .opacity(moving.contains(id) ? 0 : 1)
                     .overlay {
