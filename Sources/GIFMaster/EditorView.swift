@@ -20,6 +20,12 @@ private struct AIFrameTarget: Identifiable {
     let animation: GIFCore.Animation
 }
 
+private struct AIRedrawTarget: Identifiable {
+    let id: UUID
+    let references: RedrawReferences
+    let animation: GIFCore.Animation
+}
+
 struct EditorView: View {
     @Binding var document: ProjectDocument
     @Environment(\.undoManager) private var undoManager
@@ -41,6 +47,7 @@ struct EditorView: View {
     @State private var showGIFExport = false
     @State private var showPNGExport = false
     @State private var aiTarget: AIFrameTarget?
+    @State private var redrawTarget: AIRedrawTarget?
     @State private var previewImage: CGImage?
     @State private var sourceURLs = Set<URL>()
     @State private var previewTask: Task<Void, Never>?
@@ -166,13 +173,27 @@ struct EditorView: View {
             GIFExportView(animation: animation, sourceURLs: sourceURLs) { status = $0 }
         }
         .sheet(item: $aiTarget) { target in
-            AIInbetweenView(animation: target.animation, references: target.references) { image, model in
+            AIFrameGenerationView(animation: target.animation, job: .inbetween(target.references)) { image, model in
                 guard animation.references(for: target.id) == target.references else {
                     error = "參考畫面已變更，請重新生成中間幀。"
                     return
                 }
                 do { try fillBlank(target.id, image: image, name: "AI-\(model.rawValue)") }
                 catch { self.error = error.localizedDescription }
+            }
+        }
+        .sheet(item: $redrawTarget) { target in
+            AIFrameGenerationView(animation: target.animation, job: .redraw(target.references)) { image, model in
+                guard animation == target.animation else {
+                    error = "專案內容已變更，請重新開啟 AI 重繪。"
+                    return
+                }
+                var next = animation
+                do {
+                    try next.replaceWithRedraw(id: target.id, image: image, name: "AI 重繪-\(model.rawValue)")
+                    document.animation = next
+                    status = "已採用重繪畫面"
+                } catch { self.error = error.localizedDescription }
             }
         }
         .sheet(isPresented: $showPNGExport) {
@@ -205,6 +226,10 @@ struct EditorView: View {
                 }
                 .labelsHidden()
                 .frame(width: 116)
+                if let frame = activeFrame, frame.canRedraw {
+                    Button { openRedraw(frame.id) } label: { Label("AI 重繪…", systemImage: "sparkles") }
+                        .help("以目前影格生成新圖像")
+                }
                 if drawingMode {
                     Button("完成") { endDrawing() }.buttonStyle(.borderedProminent)
                 } else if let frame = activeFrame, !frame.isBlank {
@@ -642,6 +667,7 @@ struct EditorView: View {
                     insertBlank: { id in insertBlank(after: id) },
                     fillBlank: importIntoBlank,
                     generateBlank: openAI,
+                    redraw: openRedraw,
                     canGenerateBlank: { animation.references(for: $0) != nil }
                 )
             }
@@ -772,6 +798,16 @@ struct EditorView: View {
         current = id
         selection = [id]
         aiTarget = AIFrameTarget(id: id, references: references, animation: animation)
+    }
+
+    private func openRedraw(_ id: UUID) {
+        guard let references = animation.redrawReferences(for: id) else { return }
+        stop()
+        endDrawing()
+        current = id
+        selection = [id]
+        anchor = id
+        redrawTarget = AIRedrawTarget(id: id, references: references, animation: animation)
     }
 
     private func fillBlank(_ id: UUID, image: Data, name: String) throws {

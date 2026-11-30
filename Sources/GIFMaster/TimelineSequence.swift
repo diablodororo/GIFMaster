@@ -127,6 +127,7 @@ struct TimelineSequence: View {
     let insertBlank: (UUID?) -> Void
     let fillBlank: (UUID) -> Void
     let generateBlank: (UUID) -> Void
+    let redraw: (UUID) -> Void
     let canGenerateBlank: (UUID) -> Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -265,6 +266,7 @@ struct TimelineSequence: View {
                             Button("匯入圖片…") { fillBlank(id) }
                             Button("AI 補幀…") { generateBlank(id) }.disabled(!canGenerateBlank(id))
                         } else {
+                            if frame.canRedraw { Button("AI 重繪…") { redraw(id) } }
                             Button("匯出此畫面") { export(id) }
                         }
                     }

@@ -46,16 +46,17 @@ enum AIKeychain {
 struct AISettingsView: View {
     @AppStorage("aiImageModel") private var model = AIImageModel.sunburst.rawValue
     @AppStorage("aiInbetweenPrompt") private var prompt = AIInbetween.defaultPromptTemplate
+    @AppStorage("aiRedrawPrompt") private var redrawPrompt = AIRedraw.defaultPromptTemplate
 
     var body: some View {
         Form {
-            Section("預設補幀模型") {
+            Section("預設生圖模型") {
                 Picker("模型", selection: $model) {
                     ForEach(AIImageModel.allCases, id: \.rawValue) { item in
                         Text("\(item.provider.title) · \(item.title)").tag(item.rawValue)
                     }
                 }
-                Text("每次補幀前都可以另外選擇模型。").font(.caption).foregroundStyle(.secondary)
+                Text("每次補幀或重繪前都可以另外選擇模型。").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(AIProvider.allCases, id: \.self) { provider in
                 APIKeyField(provider: provider)
@@ -79,8 +80,18 @@ struct AISettingsView: View {
                         .disabled(prompt == AIInbetween.defaultPromptTemplate)
                 }
             }
+            Section("預設重繪提示詞") {
+                TextEditor(text: $redrawPrompt)
+                    .font(.system(size: 13))
+                    .frame(minHeight: 160)
+                    .accessibilityLabel("預設重繪提示詞")
+                Text("重繪提示詞獨立於補幀，修改後自動儲存。可使用 {width}、{height}，留白時使用原始預設。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("恢復預設重繪提示詞") { redrawPrompt = AIRedraw.defaultPromptTemplate }
+                    .disabled(redrawPrompt == AIRedraw.defaultPromptTemplate)
+            }
             Section {
-                Text("API key 儲存在這台 Mac 的鑰匙圈，不寫入 GIFMaster 專案。只有按下生成時，才會將前後兩張影格及補幀說明送到所選服務。API 可能依使用量收費，與 ChatGPT 或 Gemini 訂閱分開。")
+                Text("API key 儲存在這台 Mac 的鑰匙圈，不寫入 GIFMaster 專案。只有按下生成時，才會將視窗中選用的參考影格及生成說明送到所選服務。API 可能依使用量收費，與 ChatGPT 或 Gemini 訂閱分開。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }

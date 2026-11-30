@@ -1,6 +1,6 @@
 # GIFMaster
 
-原生 macOS GIF 逐格編輯工具。開發版本 0.3.0，完整產品需求見 [SPEC.md](SPEC.md)。
+原生 macOS GIF 逐格編輯工具。開發版本 0.3.1，完整產品需求見 [SPEC.md](SPEC.md)。
 
 ## 啟動
 
@@ -23,6 +23,8 @@ open dist/GIFMaster.app
 - 製作翻頁動畫時可複製前幀或按「新增畫布」，開啟「洋蔥皮」以半透明方式參考上一幀。完全透明的繪圖幀也可以正常播放與匯出；洋蔥皮不會輸出。
 - 在 GIFMaster → 設定輸入 OpenAI 或 Gemini API key（儲於 macOS 鑰匙圈），補幀時可選擇模型、補充動作說明並先檢查候選圖，再採用。每次生成可能收費；空白幀未填完時不會播放或匯出完整 GIF。
 - 在設定的「預設補幀提示詞」可修改兩家服務共用的提示詞，自動保存、恢復預設；留白時使用原始預設。可用 `{width}`、`{height}` 代入參考畫布尺寸，單次動作說明仍附加於末尾。
+- 選取有內容的影格（包括手繪草稿），按「AI 重繪…」或使用影格右鍵選單，指定風格、模型及是否參考前一幀，生成後先比較再採用。採用會替換該幀的底圖與繪圖物件，可復原；若要長期保留草稿，請先複製或另存專案。
+- 設定可獨立修改「預設重繪提示詞」。重繪會重用上次送出的風格說明與前一幀參考選擇，方便連續逐格重繪；前一幀只用於外觀與風格，動作仍以目前幀為準。
 - 調整逐幀時間／FPS、輸出尺寸、縮放品質、背景與播放次數。
 - 預覽放大倍率與輸出尺寸獨立；循環預覽不改變匯出的循環設定。
 - 使用 Command-S 儲存 .gifmaster，使用檔案選單重新開啟專案；可保留原始畫面及所有編輯設定。
@@ -37,7 +39,7 @@ open dist/GIFMaster.app
 | 繪圖物件、文字渲染與畫布工具 | `Sources/GIFCore/Drawing.swift`、`Sources/GIFMaster/DrawingEditor.swift` |
 | 逐格編輯、預覽與設定 | `Sources/GIFMaster/EditorView.swift` |
 | 即時拖曳排列與邊緣捲動 | `Sources/GIFMaster/TimelineSequence.swift`、`Sources/GIFCore/TimelineReorder.swift` |
-| AI 補幀與設定 | `Sources/GIFCore/AIInbetween.swift`、`Sources/GIFMaster/AIInbetweenView.swift`、`Sources/GIFMaster/AISettingsView.swift` |
+| AI 補幀、重繪與設定 | `Sources/GIFCore/AIRedraw.swift`、`Sources/GIFCore/AIInbetween.swift`、`Sources/GIFMaster/AIInbetweenView.swift`、`Sources/GIFMaster/AISettingsView.swift` |
 | 專案封裝及儲存 | `Sources/GIFMaster/ProjectDocument.swift` |
 | 匯出流程 | `Sources/GIFMaster/ExportViews.swift` |
 
@@ -66,3 +68,5 @@ AI 補幀的核心測試包含空白幀保存標記、相鄰參考判斷、填�
 0.3.0 候選版於相同環境的獨立測試 App 實際操作：新建 512 × 512 透明畫布、畫筆與直線拖曳、貼入多行繁體中文及英文、複製並移動文字、復原／重做、洋蔥皮、橡皮擦及新增完全透明的第四幀。設定 2 FPS 後預覽一次，於最後一幀停止；從正常匯出入口儲存 GIF、四張 PNG 及專案。重新開啟專案仍能選取兩個物件並進入文字編輯，保留兩行文字；完整結束 App 並重新啟動後再次讀取，確認四幀及可編輯物件仍在。另在匯入 PNG 後畫線，擦除後原圖保持不變；插入空白幀，確認取消手繪維持待填入狀態、確認轉換後恢復 GIF 匯出、復原則回到待填入狀態。獨立使用 Pillow 確認 GIF 尺寸 512 × 512、4 幀各 500 ms、末幀與對應 PNG 完全透明。21 項核心測試通過，涵蓋新舊專案、畫布與占位符、匯出尺寸、座標／文字渲染及 AI 模擬請求參考圖。證據位於 `dist/drawing-verification/`（專案、GIF、四張 PNG、測試與讀回紀錄）。
 
 尚未逐一完成實體中文輸入法組字、所有樣式與尺寸變化、繪圖期間的序列拖曳、多幀選取的 UI 驗收；相關資料與合成規則有核心測試補充，但不等同所有操作都已實測。未使用真實 AI API 或 macOS 14 裝置。
+
+0.3.1 於 macOS 27.3 / Apple Silicon 的獨立候選版實際開啟 0.3.0 四幀專案，確認第一幀無風格參考仍可重繪、第二幀可啟閉前一幀參考、兩張合成草稿顯示不同位置的文字與相同線條，右鍵能開啟指定影格，純透明無內容的繪圖幀不提供重繪入口。確認模型選單可切換 Gemini、設定存在獨立重繪提示詞、未設定 Gemini key 時顯示錯誤且關閉不修改原動畫。最終版重新檢視三個比較區的正確畫布比例。24 項核心測試全數通過，新增重繪請求順序、兩家模擬傳輸、畫布比例、失敗不改動及替換保留 ID／時間／順序與專案讀回。未使用真實付費 API，成功生成與採用操作的完整實際 UI 路徑及 AI 逐格美術一致性仍待使用者實測；測試紀錄為 `dist/redraw-verification/swift-test.log`。

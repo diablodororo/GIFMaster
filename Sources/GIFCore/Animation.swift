@@ -45,6 +45,7 @@ public struct Frame: Identifiable, Codable, Equatable, Sendable {
     public var hasDrawingContent: Bool { isDrawingCanvas || !objects.isEmpty }
 
     public var isBlank: Bool { placeholder == true }
+    public var canRedraw: Bool { !isBlank && (!png.isEmpty || !objects.isEmpty) }
 
     public init(id: UUID = UUID(), png: Data, name: String, milliseconds: Int = 100, placeholder: Bool? = nil, drawingCanvas: Bool? = nil, drawingObjects: [DrawingObject]? = nil) {
         self.id = id
@@ -114,6 +115,23 @@ public struct Animation: Codable, Equatable, Sendable {
         guard let index = frames.firstIndex(where: { $0.id == id && !$0.isBlank }),
               objects.allSatisfy(\.isValid), Set(objects.map(\.id)).count == objects.count else { throw CodecError.invalidProject }
         frames[index].drawingObjects = objects.isEmpty ? nil : objects
+    }
+
+    public func redrawReferences(for id: UUID) -> RedrawReferences? {
+        guard let index = frames.firstIndex(where: { $0.id == id && $0.canRedraw }) else { return nil }
+        let previous = index > 0 && frames[index - 1].canRedraw ? frames[index - 1] : nil
+        return RedrawReferences(source: frames[index], previous: previous)
+    }
+
+    public mutating func replaceWithRedraw(id: UUID, image: Data, name: String) throws {
+        guard let index = frames.firstIndex(where: { $0.id == id && $0.canRedraw }) else { throw CodecError.invalidProject }
+        let decoded = try ImageCodec.image(image)
+        guard (1...Self.maximumDimension).contains(decoded.width), (1...Self.maximumDimension).contains(decoded.height) else { throw CodecError.invalidCanvas }
+        let png = try ImageCodec.png(decoded)
+        frames[index].png = png
+        frames[index].name = name
+        frames[index].drawingCanvas = nil
+        frames[index].drawingObjects = nil
     }
 
     public func references(for id: UUID) -> InbetweenReferences? {

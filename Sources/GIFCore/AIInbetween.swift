@@ -42,7 +42,7 @@ public enum AIFrameError: LocalizedError, Sendable {
         switch self {
         case .missingKey: "請先在 AI 設定輸入此服務的 API key。"
         case .referencesTooLarge: "參考圖片超出 API 上傳大小限制。"
-        case .noImage: "服務沒有回傳可用的圖片。可調整補幀說明後重試。"
+        case .noImage: "服務沒有回傳可用的圖片。可調整生成說明後重試。"
         case .invalidResponse: "無法讀取生圖服務的回應。"
         case .rejected(401), .rejected(403): "API key 無效，或帳號沒有使用此模型的權限。"
         case .rejected(402), .rejected(429): "API 額度不足、未開通計費，或請求過於頻繁。請檢查服務帳號。"
@@ -59,25 +59,32 @@ public enum AIInbetween {
     """
 
     public static func request(model: AIImageModel, apiKey: String, previous: Data, next: Data, width: Int, height: Int, instruction: String = "", promptTemplate: String = defaultPromptTemplate) throws -> URLRequest {
-        guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AIFrameError.missingKey }
-        guard previous.count < 14_000_000, next.count < 14_000_000 else { throw AIFrameError.referencesTooLarge }
-        let trimmed = promptTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
-        let template = trimmed.isEmpty ? defaultPromptTemplate : trimmed
-        let base = template.replacingOccurrences(of: "{width}", with: String(width)).replacingOccurrences(of: "{height}", with: String(height))
+        let prompt = formattedPrompt(promptTemplate, fallback: defaultPromptTemplate, width: width, height: height, instruction: instruction, label: "Additional motion direction")
+        return try imageRequest(model: model, apiKey: apiKey, images: [previous, next], width: width, height: height, prompt: prompt)
+    }
+
+    static func formattedPrompt(_ template: String, fallback: String, width: Int, height: Int, instruction: String, label: String) -> String {
+        let trimmed = template.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = (trimmed.isEmpty ? fallback : trimmed).replacingOccurrences(of: "{width}", with: String(width)).replacingOccurrences(of: "{height}", with: String(height))
         let details = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-        let prompt = details.isEmpty ? base : base + "\nAdditional motion direction: \(details)"
+        return details.isEmpty ? base : base + "\n\(label): \(details)"
+    }
+
+    static func imageRequest(model: AIImageModel, apiKey: String, images: [Data], width: Int, height: Int, prompt: String) throws -> URLRequest {
+        guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AIFrameError.missingKey }
+        guard !images.isEmpty, images.allSatisfy({ $0.count < 14_000_000 }) else { throw AIFrameError.referencesTooLarge }
         let body: [String: Any]
         var request: URLRequest
         switch model.provider {
         case .openAI:
             request = URLRequest(url: URL(string: "https://api.openai.com/v1/images/edits")!)
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
-            body = ["model": model.rawValue, "prompt": prompt, "images": [previous, next].map { ["image_url": "data:image/png;base64,\($0.base64EncodedString())"] }, "n": 1, "output_format": "png", "size": "auto", "background": "auto"]
+            body = ["model": model.rawValue, "prompt": prompt, "images": images.map { ["image_url": "data:image/png;base64,\($0.base64EncodedString())"] }, "n": 1, "output_format": "png", "size": "auto", "background": "auto"]
         case .gemini:
             request = URLRequest(url: URL(string: "https://generativelanguage.googleapis.com/v1beta/interactions")!)
             request.setValue(apiKey, forHTTPHeaderField: "x-goog-api-key")
             request.setValue("2026-05-20", forHTTPHeaderField: "Api-Revision")
-            let inputs: [[String: String]] = [["type": "text", "text": prompt]] + [previous, next].map { ["type": "image", "mime_type": "image/png", "data": $0.base64EncodedString()] }
+            let inputs: [[String: String]] = [["type": "text", "text": prompt]] + images.map { ["type": "image", "mime_type": "image/png", "data": $0.base64EncodedString()] }
             body = ["model": model.rawValue, "input": inputs, "response_format": ["type": "image", "aspect_ratio": closestRatio(width: width, height: height), "image_size": "1K"], "store": false]
         }
         request.httpMethod = "POST"
@@ -115,6 +122,11 @@ public enum AIInbetween {
         let next = try ImageCodec.png(ImageCodec.render(references.next, using: referenceCanvas))
         try Task.checkCancellation()
         let request = try request(model: model, apiKey: apiKey, previous: previous, next: next, width: referenceCanvas.width, height: referenceCanvas.height, instruction: instruction, promptTemplate: promptTemplate)
+        return try await perform(request, model: model, width: animation.originalWidth, height: animation.originalHeight, animation: animation, transport: transport)
+    }
+
+    static func perform(_ request: URLRequest, model: AIImageModel, width: Int, height: Int, animation: Animation, transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))?) async throws -> Data {
+        try Task.checkCancellation()
         let (responseData, response): (Data, URLResponse)
         if let transport {
             (responseData, response) = try await transport(request)
@@ -130,7 +142,7 @@ public enum AIInbetween {
         guard (200..<300).contains(http.statusCode) else { throw AIFrameError.rejected(http.statusCode) }
         let image = try decodeImage(responseData, provider: model.provider)
         var canvas = animation
-        canvas.resize(width: animation.originalWidth, height: animation.originalHeight)
+        canvas.resize(width: width, height: height)
         canvas.background = nil
         canvas.fit = .contain
         return try ImageCodec.png(ImageCodec.render(Frame(png: image, name: "AI 補幀"), using: canvas))
