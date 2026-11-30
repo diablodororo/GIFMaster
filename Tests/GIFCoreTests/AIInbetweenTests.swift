@@ -119,13 +119,33 @@ final class AIInbetweenTests: XCTestCase {
         XCTAssertThrowsError(try AIInbetween.decodeImage(Data("{\"data\":[{\"b64_json\":\"not-an-image\"}]}".utf8), provider: .openAI))
     }
 
+    func testCustomPromptReplacesDefaultForBothProviders() throws {
+        let image = Data([1, 2, 3])
+        for model in [AIImageModel.sunburst, .banana] {
+            for template in ["畫出中間動作，畫布 {width}:{height}。", "   \n"] {
+                let request = try AIInbetween.request(model: model, apiKey: "test", previous: image, next: image, width: 16, height: 9, instruction: "左腳不動", promptTemplate: template)
+                let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+                let prompt = try XCTUnwrap(model.provider == .openAI ? body["prompt"] as? String : (body["input"] as? [[String: String]])?.first?["text"])
+                if template.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    XCTAssertTrue(prompt.contains("Create exactly ONE animation in-between frame"))
+                    XCTAssertTrue(prompt.contains("16:9"))
+                } else {
+                    XCTAssertEqual(prompt, "畫出中間動作，畫布 16:9。\nAdditional motion direction: 左腳不動")
+                }
+            }
+        }
+    }
+
     func testGenerationWithMockServiceReturnsOriginalCanvasSize() async throws {
         var animation = try sampleAnimation()
         let id = animation.insertBlank(after: animation.frames[0].id)
         let references = try XCTUnwrap(animation.references(for: id))
         let output = references.previous.png.base64EncodedString()
         for model in [AIImageModel.sunburst, .banana] {
-            let result = try await AIInbetween.generate(model: model, apiKey: "test", references: references, animation: animation, instruction: "", transport: { request in
+            let result = try await AIInbetween.generate(model: model, apiKey: "test", references: references, animation: animation, instruction: "", promptTemplate: "Custom midpoint", transport: { request in
+                let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
+                let prompt = try XCTUnwrap(model.provider == .openAI ? body["prompt"] as? String : (body["input"] as? [[String: String]])?.first?["text"])
+                XCTAssertEqual(prompt, "Custom midpoint")
                 let payload: [String: Any] = model.provider == .openAI ? ["data": [["b64_json": output]]] : ["steps": [["type": "model_output", "content": [["type": "image", "data": output]]]]]
                 let data = try JSONSerialization.data(withJSONObject: payload)
                 let response = try XCTUnwrap(HTTPURLResponse(url: XCTUnwrap(request.url), statusCode: 200, httpVersion: nil, headerFields: nil))

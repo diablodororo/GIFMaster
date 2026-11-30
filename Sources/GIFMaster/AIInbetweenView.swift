@@ -8,6 +8,7 @@ struct AIInbetweenView: View {
     let onAccept: (Data, AIImageModel) -> Void
     @Environment(\.dismiss) private var dismiss
     @AppStorage("aiImageModel") private var defaultModel = AIImageModel.sunburst.rawValue
+    @AppStorage("aiInbetweenPrompt") private var prompt = AIInbetween.defaultPromptTemplate
     @State private var model = AIImageModel.sunburst
     @State private var instruction = ""
     @State private var candidate: Data?
@@ -107,9 +108,10 @@ struct AIInbetweenView: View {
             failure = nil
             let selected = model
             let details = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+            let template = prompt
             worker = Task {
                 do {
-                    let result = try await AIInbetween.generate(model: selected, apiKey: key, references: references, animation: animation, instruction: details)
+                    let result = try await AIInbetween.generate(model: selected, apiKey: key, references: references, animation: animation, instruction: details, promptTemplate: template)
                     guard !Task.isCancelled else { return }
                     candidate = result
                     candidateModel = selected

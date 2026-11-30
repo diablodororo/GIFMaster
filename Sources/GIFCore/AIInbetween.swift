@@ -54,13 +54,18 @@ public enum AIFrameError: LocalizedError, Sendable {
 }
 
 public enum AIInbetween {
-    public static func request(model: AIImageModel, apiKey: String, previous: Data, next: Data, width: Int, height: Int, instruction: String = "") throws -> URLRequest {
+    public static let defaultPromptTemplate = """
+    Create exactly ONE animation in-between frame, at the temporal midpoint (50%) between the two supplied consecutive keyframes. The first reference is the preceding frame (t=0); the second is the following frame (t=1). Draw the same subject in a plausible intermediate pose, preserving its identity, proportions, anatomy, palette, drawing style, line weight and details. Interpolate the motion, position, joints and occlusion naturally. Keep the camera, composition, canvas registration, scale, ground contact and background consistent. Preserve transparent background when the references have transparency. Do not overlay, crossfade, blend ghost images, duplicate the subject, add text, borders or make a contact sheet. Output only one full-frame image matching the reference canvas aspect ratio {width}:{height}.
+    """
+
+    public static func request(model: AIImageModel, apiKey: String, previous: Data, next: Data, width: Int, height: Int, instruction: String = "", promptTemplate: String = defaultPromptTemplate) throws -> URLRequest {
         guard !apiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw AIFrameError.missingKey }
         guard previous.count < 14_000_000, next.count < 14_000_000 else { throw AIFrameError.referencesTooLarge }
-        let prompt = """
-        Create exactly ONE animation in-between frame, at the temporal midpoint (50%) between the two supplied consecutive keyframes. The first reference is the preceding frame (t=0); the second is the following frame (t=1). Draw the same subject in a plausible intermediate pose, preserving its identity, proportions, anatomy, palette, drawing style, line weight and details. Interpolate the motion, position, joints and occlusion naturally. Keep the camera, composition, canvas registration, scale, ground contact and background consistent. Preserve transparent background when the references have transparency. Do not overlay, crossfade, blend ghost images, duplicate the subject, add text, borders or make a contact sheet. Output only one full-frame image matching the reference canvas aspect ratio \(width):\(height).
-        \(instruction.isEmpty ? "" : "Additional motion direction: \(instruction)")
-        """
+        let trimmed = promptTemplate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let template = trimmed.isEmpty ? defaultPromptTemplate : trimmed
+        let base = template.replacingOccurrences(of: "{width}", with: String(width)).replacingOccurrences(of: "{height}", with: String(height))
+        let details = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prompt = details.isEmpty ? base : base + "\nAdditional motion direction: \(details)"
         let body: [String: Any]
         var request: URLRequest
         switch model.provider {
@@ -96,7 +101,7 @@ public enum AIInbetween {
         return try ImageCodec.png(ImageCodec.image(image))
     }
 
-    public static func generate(model: AIImageModel, apiKey: String, references: InbetweenReferences, animation: Animation, instruction: String, transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) async throws -> Data {
+    public static func generate(model: AIImageModel, apiKey: String, references: InbetweenReferences, animation: Animation, instruction: String, promptTemplate: String = defaultPromptTemplate, transport: (@Sendable (URLRequest) async throws -> (Data, URLResponse))? = nil) async throws -> Data {
         var referenceCanvas = animation
         let scale = min(1.0, 1536.0 / Double(max(animation.originalWidth, animation.originalHeight)))
         referenceCanvas.resize(width: max(1, Int(Double(animation.originalWidth) * scale)), height: max(1, Int(Double(animation.originalHeight) * scale)))
@@ -104,7 +109,7 @@ public enum AIInbetween {
         let previous = try ImageCodec.png(ImageCodec.render(references.previous, using: referenceCanvas))
         let next = try ImageCodec.png(ImageCodec.render(references.next, using: referenceCanvas))
         try Task.checkCancellation()
-        let request = try request(model: model, apiKey: apiKey, previous: previous, next: next, width: referenceCanvas.width, height: referenceCanvas.height, instruction: instruction)
+        let request = try request(model: model, apiKey: apiKey, previous: previous, next: next, width: referenceCanvas.width, height: referenceCanvas.height, instruction: instruction, promptTemplate: promptTemplate)
         let (responseData, response): (Data, URLResponse)
         if let transport {
             (responseData, response) = try await transport(request)

@@ -45,6 +45,7 @@ enum AIKeychain {
 
 struct AISettingsView: View {
     @AppStorage("aiImageModel") private var model = AIImageModel.sunburst.rawValue
+    @AppStorage("aiInbetweenPrompt") private var prompt = AIInbetween.defaultPromptTemplate
 
     var body: some View {
         Form {
@@ -59,13 +60,32 @@ struct AISettingsView: View {
             ForEach(AIProvider.allCases, id: \.self) { provider in
                 APIKeyField(provider: provider)
             }
+            Section("預設補幀提示詞") {
+                TextEditor(text: $prompt)
+                    .font(.system(size: 13))
+                    .frame(minHeight: 200)
+                    .accessibilityLabel("預設補幀提示詞")
+                Text("兩種生圖服務共用此提示詞，修改後自動儲存。每次補幀輸入的動作說明仍會附加在末尾。")
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("可使用 {width}、{height} 代表參考畫布的寬與高。")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Text("留白時使用原始預設提示詞。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("恢復預設提示詞") { prompt = AIInbetween.defaultPromptTemplate }
+                        .disabled(prompt == AIInbetween.defaultPromptTemplate)
+                }
+            }
             Section {
                 Text("API key 儲存在這台 Mac 的鑰匙圈，不寫入 GIFMaster 專案。只有按下生成時，才會將前後兩張影格及補幀說明送到所選服務。API 可能依使用量收費，與 ChatGPT 或 Gemini 訂閱分開。")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
-        .frame(width: 580)
+        .frame(width: 640, height: 680)
         .padding(14)
     }
 }
