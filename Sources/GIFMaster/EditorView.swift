@@ -14,6 +14,12 @@ enum ImportAction {
     case replace, insert
 }
 
+private struct AIFrameTarget: Identifiable {
+    let id: UUID
+    let references: InbetweenReferences
+    let animation: GIFCore.Animation
+}
+
 struct EditorView: View {
     @Binding var document: ProjectDocument
     @Environment(\.undoManager) private var undoManager
@@ -34,6 +40,7 @@ struct EditorView: View {
     @State private var confirmReplace = false
     @State private var showGIFExport = false
     @State private var showPNGExport = false
+    @State private var aiTarget: AIFrameTarget?
     @State private var previewImage: CGImage?
     @State private var sourceURLs = Set<URL>()
     @State private var previewTask: Task<Void, Never>?
@@ -46,6 +53,8 @@ struct EditorView: View {
         selection.isEmpty ? Set(activeFrame.map { [$0.id] } ?? []) : selection
     }
     private var hasFrames: Bool { !frames.isEmpty }
+    private var hasImages: Bool { frames.contains { !$0.isBlank } }
+    private var hasBlanks: Bool { animation.blankCount > 0 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -73,10 +82,11 @@ struct EditorView: View {
                 Button { undoManager?.redo() } label: { Label("重做", systemImage: "arrow.uturn.forward") }
                     .disabled(undoManager?.canRedo != true)
                 Button { stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
-                    .disabled(!hasFrames)
+                    .disabled(!hasImages)
                 Button { stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
                     .buttonStyle(.borderedProminent)
-                    .disabled(!hasFrames)
+                    .disabled(!hasFrames || hasBlanks)
+                    .help(hasBlanks ? "請先填入或刪除空白幀" : "匯出 GIF")
             }
         }
         .disabled(busy)
@@ -102,6 +112,16 @@ struct EditorView: View {
         } message: { Text("目前的畫面會被新檔案取代。你可以使用復原取回原本的內容。") }
         .sheet(isPresented: $showGIFExport) {
             GIFExportView(animation: animation, sourceURLs: sourceURLs) { status = $0 }
+        }
+        .sheet(item: $aiTarget) { target in
+            AIInbetweenView(animation: target.animation, references: target.references) { image, model in
+                guard animation.references(for: target.id) == target.references else {
+                    error = "參考畫面已變更，請重新生成中間幀。"
+                    return
+                }
+                do { try fillBlank(target.id, image: image, name: "AI-\(model.rawValue)") }
+                catch { self.error = error.localizedDescription }
+            }
         }
         .sheet(isPresented: $showPNGExport) {
             PNGExportView(animation: animation, sourceURLs: sourceURLs, current: activeFrame?.id, selection: selectedIDs) { status = $0 }
@@ -132,25 +152,29 @@ struct EditorView: View {
             .padding(.vertical, 12)
             Divider()
             if hasFrames {
-                GeometryReader { proxy in
-                    let available = CGSize(width: max(1, proxy.size.width - 48), height: max(1, proxy.size.height - 48))
-                    let factor = zoom == 0 ? min(available.width / CGFloat(animation.width), available.height / CGFloat(animation.height)) : CGFloat(zoom) / 100
-                    let size = CGSize(width: max(1, CGFloat(animation.width) * factor), height: max(1, CGFloat(animation.height) * factor))
-                    ScrollView([.horizontal, .vertical]) {
-                        ZStack {
-                            Checkerboard()
-                            if let previewImage {
-                                Image(decorative: previewImage, scale: 1)
-                                    .resizable()
-                                    .interpolation(animation.resampling == .pixel ? .none : .high)
-                            } else {
-                                ProgressView()
+                if let frame = activeFrame, frame.isBlank {
+                    blankPreview(frame)
+                } else {
+                    GeometryReader { proxy in
+                        let available = CGSize(width: max(1, proxy.size.width - 48), height: max(1, proxy.size.height - 48))
+                        let factor = zoom == 0 ? min(available.width / CGFloat(animation.width), available.height / CGFloat(animation.height)) : CGFloat(zoom) / 100
+                        let size = CGSize(width: max(1, CGFloat(animation.width) * factor), height: max(1, CGFloat(animation.height) * factor))
+                        ScrollView([.horizontal, .vertical]) {
+                            ZStack {
+                                Checkerboard()
+                                if let previewImage {
+                                    Image(decorative: previewImage, scale: 1)
+                                        .resizable()
+                                        .interpolation(animation.resampling == .pixel ? .none : .high)
+                                } else {
+                                    ProgressView()
+                                }
                             }
+                            .frame(width: size.width, height: size.height)
+                            .overlay(Rectangle().strokeBorder(.black.opacity(0.15), lineWidth: 1))
+                            .frame(minWidth: available.width, minHeight: available.height)
+                            .padding(24)
                         }
-                        .frame(width: size.width, height: size.height)
-                        .overlay(Rectangle().strokeBorder(.black.opacity(0.15), lineWidth: 1))
-                        .frame(minWidth: available.width, minHeight: available.height)
-                        .padding(24)
                     }
                 }
                 playbackControls
@@ -178,6 +202,29 @@ struct EditorView: View {
         }
     }
 
+    private func blankPreview(_ frame: Frame) -> some View {
+        let canGenerate = animation.references(for: frame.id) != nil
+        return VStack(spacing: 14) {
+            Image(systemName: "rectangle.dashed").font(.system(size: 44, weight: .light)).foregroundStyle(EditorTheme.accent)
+            Text("空白幀").font(.title2.weight(.semibold))
+            Text("匯入一張圖片，或使用 AI 繪製中間動作。")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Button { importIntoBlank(frame.id) } label: { Label("匯入圖片…", systemImage: "photo.badge.plus") }
+                Button { openAI(frame.id) } label: { Label("AI 補幀…", systemImage: "sparkles") }
+                    .buttonStyle(.borderedProminent).disabled(!canGenerate)
+            }
+            if !canGenerate {
+                Text("AI 補幀需要前、後相鄰各一張已填入的影格。")
+                    .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+            SettingsLink { Label("AI 設定", systemImage: "gearshape") }
+                .font(.caption)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(24)
+    }
+
     private var playbackControls: some View {
         VStack(spacing: 8) {
             Slider(value: Binding(get: { Double(index) }, set: { stop(); focus(at: Int($0.rounded())) }), in: 0...Double(max(1, frames.count - 1)), step: 1)
@@ -193,6 +240,8 @@ struct EditorView: View {
                 transport(playing ? "pause.fill" : "play.fill", playing ? "暫停" : "播放") { playing ? stop() : play() }
                     .font(.title2)
                     .keyboardShortcut(.space, modifiers: [])
+                    .disabled(hasBlanks)
+                    .help(hasBlanks ? "請先填入或刪除空白幀" : "播放動畫")
                 transport("forward.frame.fill", "下一幀") { stop(); focus(at: index + 1) }
                 transport("forward.end.fill", "最後一幀") { stop(); focus(at: frames.count - 1) }
                 Spacer()
@@ -374,6 +423,9 @@ struct EditorView: View {
                 Text("\(frames.count) 幀").foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
                 Button { chooseFiles(.insert) } label: { Label("插入", systemImage: "plus") }
+                Button { insertBlank(after: activeFrame?.id) } label: { Label("空白幀", systemImage: "rectangle.dashed") }
+                    .help("在目前畫面後插入空白幀")
+                    .accessibilityLabel("插入空白幀")
                 Button { mutate { selection = $0.duplicate(ids: selectedIDs) }; current = frames.first(where: { selection.contains($0.id) })?.id } label: { Label("複製", systemImage: "plus.square.on.square") }
                     .disabled(!hasFrames)
                 Button { let ids = selectedIDs; mutate { $0.frames.removeAll { ids.contains($0.id) } } } label: { Label("刪除", systemImage: "trash") }
@@ -416,7 +468,11 @@ struct EditorView: View {
                     commit: { ids, target in mutate { $0.move(ids: ids, before: target) } },
                     moveOne: { id, direction in moveOne(id, direction: direction) },
                     export: { id in stop(); current = id; selection = [id]; showPNGExport = true },
-                    insert: { chooseFiles(.insert) }
+                    insert: { chooseFiles(.insert) },
+                    insertBlank: { id in insertBlank(after: id) },
+                    fillBlank: importIntoBlank,
+                    generateBlank: openAI,
+                    canGenerateBlank: { animation.references(for: $0) != nil }
                 )
             }
         }
@@ -425,7 +481,7 @@ struct EditorView: View {
 
     private var statusBar: some View {
         HStack {
-            Text(status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status)
+            Text(hasBlanks ? "\(animation.blankCount) 個空白幀 · 填入圖片或 AI 補幀後即可播放及匯出 GIF" : (status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status))
                 .lineLimit(1).truncationMode(.middle)
             Spacer()
             if hasFrames { Text("\(selectedIDs.count) 個已選取") }
@@ -481,7 +537,7 @@ struct EditorView: View {
 
     private func updatePreview() {
         previewTask?.cancel()
-        guard let frame = activeFrame else { previewImage = nil; return }
+        guard let frame = activeFrame, !frame.isBlank else { previewImage = nil; return }
         let snapshot = animation
         previewTask = Task {
             do {
@@ -497,7 +553,7 @@ struct EditorView: View {
     }
 
     private func play() {
-        guard hasFrames else { return }
+        guard hasFrames, !hasBlanks else { return }
         stop()
         if index == frames.count - 1 { focus(at: 0) }
         playing = true
@@ -522,6 +578,69 @@ struct EditorView: View {
         playback?.cancel()
         playback = nil
         playing = false
+    }
+
+    private func insertBlank(after id: UUID?) {
+        var next = animation
+        let blank = next.insertBlank(after: id)
+        stop()
+        document.animation = next
+        current = blank
+        selection = [blank]
+        anchor = blank
+        status = "已插入空白幀"
+    }
+
+    private func openAI(_ id: UUID) {
+        stop()
+        guard let references = animation.references(for: id) else {
+            error = "AI 補幀需要前後相鄰各一張已填入的影格。"
+            return
+        }
+        current = id
+        selection = [id]
+        aiTarget = AIFrameTarget(id: id, references: references, animation: animation)
+    }
+
+    private func fillBlank(_ id: UUID, image: Data, name: String) throws {
+        var next = animation
+        if !hasImages {
+            let decoded = try ImageCodec.image(image)
+            next.originalWidth = decoded.width
+            next.originalHeight = decoded.height
+            next.resize(width: decoded.width, height: decoded.height)
+        }
+        try next.fillBlank(id: id, image: image, name: name)
+        stop()
+        document.animation = next
+        current = id
+        selection = [id]
+        anchor = id
+        status = "已填入影格"
+    }
+
+    private func importIntoBlank(_ id: UUID) {
+        guard !busy, frames.contains(where: { $0.id == id && $0.isBlank }) else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .webP, .heic, .tiff]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.message = "選擇要填入空白幀的圖片"
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        stop()
+        busy = true
+        let worker = Task.detached(priority: .userInitiated) { try ImageCodec.read([url]) }
+        work = Task {
+            defer { busy = false; work = nil }
+            do {
+                let incoming = try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
+                try Task.checkCancellation()
+                guard let frame = incoming.frames.first else { throw CodecError.empty }
+                try fillBlank(id, image: frame.png, name: frame.name)
+                sourceURLs.insert(url.standardizedFileURL.resolvingSymlinksInPath())
+            } catch is CancellationError { status = "已取消匯入" }
+            catch { self.error = error.localizedDescription }
+        }
     }
 
     private func requestReplace() {
@@ -623,7 +742,16 @@ struct FrameTile: View {
         VStack(spacing: 5) {
             ZStack {
                 Checkerboard()
-                if let thumbnail {
+                if frame.isBlank {
+                    VStack(spacing: 5) {
+                        Image(systemName: "rectangle.dashed").font(.title2)
+                        Text("空白幀").font(.caption2.weight(.medium))
+                    }
+                    .foregroundStyle(EditorTheme.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(EditorTheme.panel)
+                    .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(EditorTheme.accent.opacity(0.65), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                } else if let thumbnail {
                     Image(nsImage: thumbnail).resizable().interpolation(.none).scaledToFit()
                 }
                 if active {
@@ -648,7 +776,7 @@ struct FrameTile: View {
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? EditorTheme.accent : EditorTheme.divider, lineWidth: selected ? 2 : 1))
         .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .task(id: frame.id) { thumbnail = NSImage(data: frame.png) }
+        .task(id: frame.png) { thumbnail = frame.isBlank ? nil : NSImage(data: frame.png) }
     }
 }
 

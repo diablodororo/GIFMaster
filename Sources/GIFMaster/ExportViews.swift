@@ -131,6 +131,9 @@ struct PNGExportView: View {
                 Text("將建立新資料夾，按照播放順序儲存 PNG。")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            if frames.contains(where: \.isBlank) {
+                Text("此範圍含有空白幀，請先填入圖片，或選擇其他範圍。").font(.caption).foregroundStyle(.secondary)
+            }
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             if busy { ProgressView("正在產生 PNG…") }
             HStack {
@@ -140,7 +143,7 @@ struct PNGExportView: View {
                 Button("匯出…") { export() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(busy || frames.isEmpty || (frames.count > 1 && !validName))
+                    .disabled(busy || frames.isEmpty || frames.contains(where: \.isBlank) || (frames.count > 1 && !validName))
             }
         }
         .padding(24)
@@ -155,6 +158,7 @@ struct PNGExportView: View {
 
     private func export() {
         let selected = frames
+        guard !selected.isEmpty, !selected.contains(where: \.isBlank) else { return }
         let single = selected.count == 1
         let destination: URL
         if single {

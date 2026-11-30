@@ -1,6 +1,6 @@
 # GIFMaster
 
-原生 macOS GIF 逐格編輯工具。開發版本 0.1.2，完整產品需求見 [SPEC.md](SPEC.md)。
+原生 macOS GIF 逐格編輯工具。開發版本 0.2.0，完整產品需求見 [SPEC.md](SPEC.md)。
 
 ## 啟動
 
@@ -17,6 +17,8 @@ open dist/GIFMaster.app
 
 - 開啟 GIF 或加入多張圖片；圖片依檔名自然排序。
 - 點選縮圖、按住 Command／Shift 多選，拖曳排序。拖曳過程會讓出插入空位，游標靠近序列或網格邊緣時自動捲動；放開才確認順序。右鍵選單亦可向左或向右移動畫面。
+- 使用序列工具列「空白幀」，選取空白幀後可匯入單張圖片，或以相鄰的前後幀使用 AI 補幀。
+- 在 GIFMaster → 設定輸入 OpenAI 或 Gemini API key（儲於 macOS 鑰匙圈），補幀時可選擇模型、補充動作說明並先檢查候選圖，再採用。每次生成可能收費；空白幀未填完時不會播放或匯出完整 GIF。
 - 調整逐幀時間／FPS、輸出尺寸、縮放品質、背景與播放次數。
 - 預覽放大倍率與輸出尺寸獨立；循環預覽不改變匯出的循環設定。
 - 使用 Command-S 儲存 .gifmaster，使用檔案選單重新開啟專案；可保留原始畫面及所有編輯設定。
@@ -30,6 +32,7 @@ open dist/GIFMaster.app
 | 匯入、渲染、GIF／PNG 編碼 | `Sources/GIFCore/ImageCodec.swift` |
 | 逐格編輯、預覽與設定 | `Sources/GIFMaster/EditorView.swift` |
 | 即時拖曳排列與邊緣捲動 | `Sources/GIFMaster/TimelineSequence.swift`、`Sources/GIFCore/TimelineReorder.swift` |
+| AI 補幀與設定 | `Sources/GIFCore/AIInbetween.swift`、`Sources/GIFMaster/AIInbetweenView.swift`、`Sources/GIFMaster/AISettingsView.swift` |
 | 專案封裝及儲存 | `Sources/GIFMaster/ProjectDocument.swift` |
 | 匯出流程 | `Sources/GIFMaster/ExportViews.swift` |
 
@@ -48,3 +51,7 @@ codesign --verify --strict dist/GIFMaster.app
 測試資料為自建幾何圖形，驗證包含 GIF 的透明局部畫面及 disposal、自然排序、播放時間、循環次數、反轉／複製及調整輸出尺寸。使用本機 macOS 27.3（Apple Silicon）實際操作原生選檔、反轉、FPS、GIF／PNG 匯出及專案儲存、重開與多圖匯入。保留在 dist/ 的 `verification-reversed.gif`、`verification-frames/` 與 `verification-project.gifmaster` 是手動操作實際輸出，可供核對。GIF 及 PNG 的逐幀像素由 Pillow 獨立讀回比對。
 
 實體拖曳手勢尚未取得成功的自動化 UI 證據：本次桌面控制的座標拖曳未能確認位移，核心排序及多選位移測試已通過。仍需於正常滑鼠操作確認序列／網格拖曳、長時間播放、大型檔案及 macOS 14 真機相容性。
+
+AI 補幀的核心測試包含空白幀保存標記、相鄰參考判斷、填入保留 ID 與時間、未填入時 GIF 拒絕匯出、兩家 API 請求格式與模擬回應。真實服務的模型權限、費用、回應與視覺品質需使用者 key 實測，尚未實際請求付費 API。
+
+於 macOS 27.3 / Apple Silicon 的 0.2.0 獨立測試視窗，實際開啟含空白幀的專案、在圖片間插入空白幀、進入 AI 比對視窗及設定、確認缺少 key 提示、取消與手動填入 PNG，並儲存後讀回。`dist/ai-verification/blank-first.gifmaster` 為測試產物（5 幀，其中 1 幀未填、4 幀有對應 PNG）。

@@ -4,7 +4,7 @@ import ImageIO
 import UniformTypeIdentifiers
 
 public enum CodecError: LocalizedError, Sendable {
-    case unreadable(String), invalidCanvas, encoding, empty, invalidProject
+    case unreadable(String), invalidCanvas, encoding, empty, invalidProject, blankFrames
 
     public var errorDescription: String? {
         switch self {
@@ -12,6 +12,7 @@ public enum CodecError: LocalizedError, Sendable {
         case .invalidCanvas: "圖片尺寸超出支援範圍（1–8192 px）。"
         case .encoding: "無法產生圖片檔案。"
         case .empty: "請先加入至少一張畫面。"
+        case .blankFrames: "請先填入或刪除空白幀。"
         case .invalidProject: "專案內容不完整或格式不受支援。"
         }
     }
@@ -88,6 +89,7 @@ public enum ImageCodec {
     }
 
     public static func render(_ frame: Frame, using animation: Animation) throws -> CGImage {
+        guard !frame.isBlank else { throw CodecError.blankFrames }
         let image = try image(frame.png)
         let width = animation.width
         let height = animation.height
@@ -114,6 +116,7 @@ public enum ImageCodec {
 
     public static func gif(_ animation: Animation, progress: @Sendable (Double) -> Void = { _ in }) throws -> Data {
         guard !animation.frames.isEmpty else { throw CodecError.empty }
+        guard animation.blankCount == 0 else { throw CodecError.blankFrames }
         let data = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, animation.frames.count, nil) else { throw CodecError.encoding }
         if animation.plays != 1 {

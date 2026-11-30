@@ -123,6 +123,10 @@ struct TimelineSequence: View {
     let moveOne: (UUID, Int) -> Void
     let export: (UUID) -> Void
     let insert: () -> Void
+    let insertBlank: (UUID?) -> Void
+    let fillBlank: (UUID) -> Void
+    let generateBlank: (UUID) -> Void
+    let canGenerateBlank: (UUID) -> Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var scrollAccess = TimelineScrollAccess()
@@ -248,13 +252,20 @@ struct TimelineSequence: View {
                     .contentShape(Rectangle())
                     .onTapGesture { if reorder == nil { select(id) } }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("第 \(index + 1) 幀，\(delay(frame)) 毫秒")
+                    .accessibilityLabel("第 \(index + 1) 幀，\(frame.isBlank ? "空白幀，" : "")\(delay(frame)) 毫秒")
                     .accessibilityAddTraits(selected.contains(id) ? [.isButton, .isSelected] : .isButton)
                     .accessibilityAction { select(id) }
                     .contextMenu {
                         Button("向左移動") { moveOne(id, -1) }
                         Button("向右移動") { moveOne(id, 1) }
-                        Button("匯出此畫面") { export(id) }
+                        Button("在後方插入空白幀") { insertBlank(id) }
+                        Divider()
+                        if frame.isBlank {
+                            Button("匯入圖片…") { fillBlank(id) }
+                            Button("AI 補幀…") { generateBlank(id) }.disabled(!canGenerateBlank(id))
+                        } else {
+                            Button("匯出此畫面") { export(id) }
+                        }
                     }
                     .id(id)
             }

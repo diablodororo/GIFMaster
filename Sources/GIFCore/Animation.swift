@@ -36,12 +36,16 @@ public struct Frame: Identifiable, Codable, Equatable, Sendable {
     public var png: Data
     public var name: String
     public var milliseconds: Int
+    public var placeholder: Bool?
 
-    public init(id: UUID = UUID(), png: Data, name: String, milliseconds: Int = 100) {
+    public var isBlank: Bool { placeholder == true }
+
+    public init(id: UUID = UUID(), png: Data, name: String, milliseconds: Int = 100, placeholder: Bool? = nil) {
         self.id = id
         self.png = png
         self.name = name
         self.milliseconds = milliseconds
+        self.placeholder = placeholder
     }
 }
 
@@ -69,6 +73,33 @@ public struct Animation: Codable, Equatable, Sendable {
 
     public var duration: Double {
         frames.reduce(0) { $0 + Double(delay(for: $1)) } / 1000
+    }
+
+    public var blankCount: Int { frames.filter(\.isBlank).count }
+
+    @discardableResult
+    public mutating func insertBlank(after id: UUID?) -> UUID {
+        let index = id.flatMap { id in frames.firstIndex { $0.id == id } }.map { $0 + 1 } ?? frames.count
+        let duration = index > 0 ? frames[index - 1].milliseconds : 100
+        let frame = Frame(png: Data(), name: "空白幀", milliseconds: duration, placeholder: true)
+        frames.insert(frame, at: index)
+        return frame.id
+    }
+
+    public func references(for id: UUID) -> InbetweenReferences? {
+        guard let index = frames.firstIndex(where: { $0.id == id && $0.isBlank }),
+              index > 0, index + 1 < frames.count,
+              !frames[index - 1].isBlank, !frames[index + 1].isBlank else { return nil }
+        return InbetweenReferences(previous: frames[index - 1], next: frames[index + 1])
+    }
+
+    public mutating func fillBlank(id: UUID, image: Data, name: String) throws {
+        guard let index = frames.firstIndex(where: { $0.id == id && $0.isBlank }) else { throw CodecError.invalidProject }
+        let decoded = try ImageCodec.image(image)
+        guard (1...Self.maximumDimension).contains(decoded.width), (1...Self.maximumDimension).contains(decoded.height) else { throw CodecError.invalidCanvas }
+        frames[index].png = try ImageCodec.png(decoded)
+        frames[index].name = name
+        frames[index].placeholder = nil
     }
 
     public mutating func move(ids: Set<UUID>, before target: UUID?) {
@@ -109,4 +140,9 @@ public struct Animation: Codable, Equatable, Sendable {
         self.width = min(Self.maximumDimension, max(1, width))
         self.height = min(Self.maximumDimension, max(1, height))
     }
+}
+
+public struct InbetweenReferences: Equatable, Sendable {
+    public let previous: Frame
+    public let next: Frame
 }

@@ -9,5 +9,6 @@ struct GIFMasterApp: App {
                 .tint(Color(red: 0.06, green: 0.46, blue: 0.43))
         }
         .defaultSize(width: 1120, height: 800)
+        Settings { AISettingsView() }
     }
 }
