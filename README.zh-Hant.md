@@ -13,7 +13,18 @@
 - macOS 14 或更新版本
 - Universal App，包含 Apple Silicon 與 Intel Mac 執行檔
 - 支援英文與繁體中文
-- 使用本機臨時簽章，未經 Apple 公證。macOS 可能對下載的 App 顯示安全警告，開啟前請確認來源及發布內容；請勿關閉全系統的安全防護。
+- 使用本機臨時簽章，未使用 Developer ID 憑證，也尚未經 Apple 公證（Notarization）。
+
+### 安裝與首次開啟
+
+由於 GIFMaster 尚未經 Apple 公證，macOS 門禁（Gatekeeper）可能阻擋首次開啟。請先確認你信任官方發布來源，以及下載檔完整無誤，再決定是否繼續。
+
+1. 從同一個 [GitHub Release](https://github.com/diablodororo/GIFMaster/releases/latest) 下載 `GIFMaster-macOS.zip` 與 `SHA256SUMS.txt`。可開啟「終端機」，執行 `shasum -a 256 ~/Downloads/GIFMaster-macOS.zip`（依實際下載位置調整路徑），將結果與校驗檔比對。
+2. 解壓縮 ZIP，將 **GIFMaster.app** 拖入「應用程式」，並點兩下開啟。
+3. 若 macOS 顯示無法驗證 App 或開發者的警告，先關閉提示。參閱 [Apple 官方說明：在 Mac 上安全地開啟 App](https://support.apple.com/zh-tw/102445)。若已確認來源及檔案完整性，且願意承擔未經公證的風險，可在「**系統設定 → 隱私權與安全性 → 安全性**」找到 GIFMaster 的開啟警告，選擇「**強制打開（Open Anyway）**」。
+4. 閱讀確認提示，若系統要求驗證身分則依提示操作，再確認打開。macOS 會為此 App 記錄例外，之後通常可直接點兩下開啟。
+
+如果找不到「強制打開」，可再次嘗試開啟 App；公司、學校管理的 Mac 可能不允許此操作，請洽管理員。請勿關閉全系統的 Gatekeeper 防護。若系統提示惡意軟體、App 已損壞或疑似遭竄改，請停止開啟並聯絡開發者。校驗碼一致只能確認下載檔與發布的檔案相符，不代表沒有惡意軟體。
 
 ## 功能
 

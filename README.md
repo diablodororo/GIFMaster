@@ -13,7 +13,18 @@ Download the latest `GIFMaster-macOS.zip` from [GitHub Releases](https://github.
 - macOS 14 or newer
 - Universal app for Apple Silicon and Intel Mac
 - English and Traditional Chinese
-- Locally ad-hoc signed; not notarized by Apple. macOS may show a security warning for downloaded apps. Review the source and release before opening. Do not disable system-wide security protections.
+- The release is ad-hoc signed, without a Developer ID certificate or Apple notarization.
+
+### First launch on macOS
+
+Because GIFMaster is not notarized, Gatekeeper may block the first launch. Only proceed if you trust the official release and have verified that the download is intact.
+
+1. Download `GIFMaster-macOS.zip` and `SHA256SUMS.txt` from the same [GitHub release](https://github.com/diablodororo/GIFMaster/releases/latest). To check the download, run `shasum -a 256 ~/Downloads/GIFMaster-macOS.zip` in Terminal (adjust the path if necessary) and compare its output with the checksum file.
+2. Unzip the archive, drag **GIFMaster.app** into Applications, and double-click it.
+3. If macOS reports that the developer or app cannot be verified, dismiss the warning. Consult [Apple's guidance on opening non-notarized apps](https://support.apple.com/en-us/102445). If you have confirmed the source and integrity and choose to continue despite the risk, go to **System Settings → Privacy & Security → Security**, find the GIFMaster warning, and select **Open Anyway**.
+4. Review the confirmation, authenticate if requested, and open the app. macOS saves an exception for this app; subsequent launches should work normally.
+
+The button may be unavailable on a managed Mac or disappear after a period of time. If it is missing, try opening the app again or contact your administrator. Do not disable Gatekeeper globally. If macOS reports malware, damage, or tampering, stop and contact the developer rather than overriding the warning. A matching checksum confirms file integrity against the published checksum, not the absence of malware.
 
 ## Features
 
