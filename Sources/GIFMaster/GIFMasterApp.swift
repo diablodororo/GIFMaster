@@ -1,7 +1,21 @@
 import SwiftUI
+import AppKit
+
+final class GIFMasterAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldOpenUntitledFile(_ sender: NSApplication) -> Bool { true }
+
+    func applicationOpenUntitledFile(_ sender: NSApplication) -> Bool {
+        NSDocumentController.shared.newDocument(nil)
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
 
 @main
 struct GIFMasterApp: App {
+    @NSApplicationDelegateAdaptor(GIFMasterAppDelegate.self) private var appDelegate
+
     var body: some Scene {
         DocumentGroup(newDocument: ProjectDocument()) { file in
             EditorView(document: file.$document)

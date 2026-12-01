@@ -48,6 +48,7 @@ struct EditorView: View {
     @State private var showPNGExport = false
     @State private var aiTarget: AIFrameTarget?
     @State private var redrawTarget: AIRedrawTarget?
+    @State private var showBatch = false
     @State private var previewImage: CGImage?
     @State private var sourceURLs = Set<URL>()
     @State private var previewTask: Task<Void, Never>?
@@ -109,6 +110,9 @@ struct EditorView: View {
                     .disabled(undoManager?.canUndo != true)
                 Button { undoManager?.redo() } label: { Label("重做", systemImage: "arrow.uturn.forward") }
                     .disabled(undoManager?.canRedo != true)
+                Button { endDrawing(); stop(); showBatch = true } label: { HStack(spacing: 5) { Image(systemName: "sparkles.rectangle.stack"); Text("批次 AI") } }
+                    .disabled(!hasFrames)
+                    .help("批次重繪或補幀")
                 Button { endDrawing(); stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
                     .disabled(!hasImages)
                 Button { endDrawing(); stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
@@ -193,6 +197,14 @@ struct EditorView: View {
                     try next.replaceWithRedraw(id: target.id, image: image, name: "AI 重繪-\(model.rawValue)")
                     document.animation = next
                     status = "已採用重繪畫面"
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+        .sheet(isPresented: $showBatch) {
+            AIBatchView(animation: animation, selection: selectedIDs) { plan, candidates, model in
+                do {
+                    document.animation = try plan.applying(candidates, to: animation, model: model)
+                    status = "已採用 \(candidates.count) 張 AI 生成影格"
                 } catch { self.error = error.localizedDescription }
             }
         }
