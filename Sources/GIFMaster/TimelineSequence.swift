@@ -254,20 +254,20 @@ struct TimelineSequence: View {
                     .contentShape(Rectangle())
                     .onTapGesture { if reorder == nil { select(id) } }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("第 \(index + 1) 幀，\(frame.isBlank ? "空白幀，" : "")\(delay(frame)) 毫秒")
+                    .accessibilityLabel(L10n.text("第 %@ 幀，%@%@ 毫秒", String(describing: index + 1), String(describing: frame.isBlank ? L10n.text("空白幀，") : ""), String(describing: delay(frame))))
                     .accessibilityAddTraits(selected.contains(id) ? [.isButton, .isSelected] : .isButton)
                     .accessibilityAction { select(id) }
                     .contextMenu {
-                        Button("向左移動") { moveOne(id, -1) }
-                        Button("向右移動") { moveOne(id, 1) }
-                        Button("在後方插入空白幀") { insertBlank(id) }
+                        Button(L10n.text("向左移動")) { moveOne(id, -1) }
+                        Button(L10n.text("向右移動")) { moveOne(id, 1) }
+                        Button(L10n.text("在後方插入空白幀")) { insertBlank(id) }
                         Divider()
                         if frame.isBlank {
-                            Button("匯入圖片…") { fillBlank(id) }
-                            Button("AI 補幀…") { generateBlank(id) }.disabled(!canGenerateBlank(id))
+                            Button(L10n.text("匯入圖片…")) { fillBlank(id) }
+                            Button(L10n.text("AI 補幀…")) { generateBlank(id) }.disabled(!canGenerateBlank(id))
                         } else {
-                            if frame.canRedraw { Button("AI 重繪…") { redraw(id) } }
-                            Button("匯出此畫面") { export(id) }
+                            if frame.canRedraw { Button(L10n.text("AI 重繪…")) { redraw(id) } }
+                            Button(L10n.text("匯出此畫面")) { export(id) }
                         }
                     }
                     .id(id)
@@ -284,7 +284,7 @@ struct TimelineSequence: View {
         }
         .buttonStyle(.plain)
         .frame(width: metrics.tileWidth, height: metrics.tileHeight, alignment: .topLeading)
-        .accessibilityLabel("加入畫面")
+        .accessibilityLabel(L10n.text("加入畫面"))
     }
 
     private func handleDrag(_ value: DragGesture.Value, metrics: TimelineMetrics) {

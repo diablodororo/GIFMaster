@@ -15,32 +15,32 @@ struct GIFExportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("匯出 GIF", systemImage: "film")
+            Label(L10n.text("匯出 GIF"), systemImage: "film")
                 .font(.title2.weight(.semibold))
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 10) {
-                row("解析度", "\(animation.width) × \(animation.height) px")
-                row("畫面數", "\(animation.frames.count) 幀")
-                row("動畫長度", String(format: "%.2f 秒", animation.duration))
-                row("播放時間", animation.timing == .fixed ? "\(animation.fps.formatted()) FPS" : "逐幀時間")
-                row("循環", animation.plays == 0 ? "無限循環" : "\(animation.plays) 次")
-                row("色彩", "GIF 每幀最多 256 色")
-                row("檔案大小", data.map { ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file) } ?? "計算中…")
+                row(L10n.text("解析度"), "\(animation.width) × \(animation.height) px")
+                row(L10n.text("畫面數"), L10n.text("%@ 幀", String(describing: animation.frames.count)))
+                row(L10n.text("動畫長度"), String(format: L10n.text("%.2f 秒"), animation.duration))
+                row(L10n.text("播放時間"), animation.timing == .fixed ? "\(animation.fps.formatted()) FPS" : L10n.text("逐幀時間"))
+                row(L10n.text("循環"), animation.plays == 0 ? L10n.text("無限循環") : L10n.text("%@ 次", String(describing: animation.plays)))
+                row(L10n.text("色彩"), L10n.text("GIF 每幀最多 256 色"))
+                row(L10n.text("檔案大小"), data.map { ByteCountFormatter.string(fromByteCount: Int64($0.count), countStyle: .file) } ?? L10n.text("計算中…"))
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(EditorTheme.panel, in: RoundedRectangle(cornerRadius: 8))
-            Text("GIF 不支援半透明像素，部分色彩可能與原始圖片不同。")
+            Text(L10n.text("GIF 不支援半透明像素，部分色彩可能與原始圖片不同。"))
                 .font(.caption).foregroundStyle(.secondary)
             if let error {
                 Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                Button("重試") { Task { await prepare() } }
+                Button(L10n.text("重試")) { Task { await prepare() } }
             } else if data == nil {
-                ProgressView(value: progress) { Text("正在產生 GIF…") }
+                ProgressView(value: progress) { Text(L10n.text("正在產生 GIF…")) }
             }
             HStack {
                 Spacer()
-                Button("取消") { worker?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button("儲存 GIF…") { save() }
+                Button(L10n.text("取消")) { worker?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("儲存 GIF…")) { save() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(data == nil)
@@ -77,19 +77,25 @@ struct GIFExportView: View {
         panel.allowedContentTypes = [.gif]
         panel.nameFieldStringValue = "animation.gif"
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard !sourceURLs.contains(url.standardizedFileURL.resolvingSymlinksInPath()), !FileManager.default.fileExists(atPath: url.path) else { error = "請選擇不同的檔名，既有檔案不會被覆蓋。"; return }
+        guard !sourceURLs.contains(url.standardizedFileURL.resolvingSymlinksInPath()), !FileManager.default.fileExists(atPath: url.path) else { error = L10n.text("請選擇不同的檔名，既有檔案不會被覆蓋。"); return }
         do {
             try data.write(to: url, options: .atomic)
-            onSaved("已匯出 \(url.lastPathComponent)")
+            onSaved(L10n.text("已匯出 %@", String(describing: url.lastPathComponent)))
             dismiss()
         } catch { self.error = error.localizedDescription }
     }
 }
 
 enum PNGScope: String, CaseIterable {
-    case current = "目前畫面"
-    case selected = "選取畫面"
-    case all = "所有畫面"
+    case current, selected, all
+
+    var title: String {
+        switch self {
+        case .current: L10n.text("目前畫面")
+        case .selected: L10n.text("選取畫面")
+        case .all: L10n.text("所有畫面")
+        }
+    }
 }
 
 struct PNGExportView: View {
@@ -116,34 +122,34 @@ struct PNGExportView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("匯出 PNG", systemImage: "photo.on.rectangle").font(.title2.weight(.semibold))
-            Picker("匯出範圍", selection: $scope) {
-                ForEach(PNGScope.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            Label(L10n.text("匯出 PNG"), systemImage: "photo.on.rectangle").font(.title2.weight(.semibold))
+            Picker(L10n.text("匯出範圍"), selection: $scope) {
+                ForEach(PNGScope.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .pickerStyle(.radioGroup)
-            Picker("圖片尺寸", selection: $original) {
-                Text("目前輸出尺寸（\(animation.width) × \(animation.height)）").tag(false)
-                Text("各畫面原始尺寸").tag(true)
+            Picker(L10n.text("圖片尺寸"), selection: $original) {
+                Text(L10n.text("目前輸出尺寸（%@ × %@）", String(describing: animation.width), String(describing: animation.height))).tag(false)
+                Text(L10n.text("各畫面原始尺寸")).tag(true)
             }
             .pickerStyle(.radioGroup)
             if original && frames.contains(where: \.hasDrawingContent) {
-                Text("含繪圖或文字的畫面將使用原始專案畫布尺寸，保留全部新增內容。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("含繪圖或文字的畫面將使用原始專案畫布尺寸，保留全部新增內容。")).font(.caption).foregroundStyle(.secondary)
             }
             if frames.count > 1 {
-                TextField("檔名前綴", text: $folderName)
-                Text("將建立新資料夾，按照播放順序儲存 PNG。")
+                TextField(L10n.text("檔名前綴"), text: $folderName)
+                Text(L10n.text("將建立新資料夾，按照播放順序儲存 PNG。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if frames.contains(where: \.isBlank) {
-                Text("此範圍含有空白幀，請先填入圖片，或選擇其他範圍。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("此範圍含有空白幀，請先填入圖片，或選擇其他範圍。")).font(.caption).foregroundStyle(.secondary)
             }
             if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-            if busy { ProgressView("正在產生 PNG…") }
+            if busy { ProgressView(L10n.text("正在產生 PNG…")) }
             HStack {
-                Text("\(frames.count) 張圖片").foregroundStyle(.secondary)
+                Text(L10n.text("%@ 張圖片", String(describing: frames.count))).foregroundStyle(.secondary)
                 Spacer()
-                Button("取消") { worker?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button("匯出…") { export() }
+                Button(L10n.text("取消")) { worker?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("匯出…")) { export() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(busy || frames.isEmpty || frames.contains(where: \.isBlank) || (frames.count > 1 && !validName))
@@ -169,14 +175,14 @@ struct PNGExportView: View {
             panel.allowedContentTypes = [.png]
             panel.nameFieldStringValue = (selected.first?.name ?? "frame") + ".png"
             guard panel.runModal() == .OK, let url = panel.url else { return }
-            guard !sourceURLs.contains(url.standardizedFileURL.resolvingSymlinksInPath()), !FileManager.default.fileExists(atPath: url.path) else { error = "請選擇不同的檔名，既有檔案不會被覆蓋。"; return }
+            guard !sourceURLs.contains(url.standardizedFileURL.resolvingSymlinksInPath()), !FileManager.default.fileExists(atPath: url.path) else { error = L10n.text("請選擇不同的檔名，既有檔案不會被覆蓋。"); return }
             destination = url
         } else {
             let panel = NSOpenPanel()
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.canCreateDirectories = true
-            panel.message = "選擇 PNG 序列的儲存位置"
+            panel.message = L10n.text("選擇 PNG 序列的儲存位置")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             var folder = url.appendingPathComponent(folderName, isDirectory: true)
             var suffix = 2
@@ -220,7 +226,7 @@ struct PNGExportView: View {
             defer { busy = false; worker = nil }
             do {
                 let count = try await task.value
-                onSaved("已匯出 \(count) 張 PNG")
+                onSaved(L10n.text("已匯出 %@ 張 PNG", String(describing: count)))
                 dismiss()
             } catch is CancellationError {}
             catch { self.error = error.localizedDescription }

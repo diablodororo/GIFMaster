@@ -40,15 +40,15 @@ public enum AIFrameError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .missingKey: "請先在 AI 設定輸入此服務的 API key。"
-        case .referencesTooLarge: "參考圖片超出 API 上傳大小限制。"
-        case .noImage: "服務沒有回傳可用的圖片。可調整生成說明後重試。"
-        case .invalidResponse: "無法讀取生圖服務的回應。"
-        case .rejected(401), .rejected(403): "API key 無效，或帳號沒有使用此模型的權限。"
-        case .rejected(402), .rejected(429): "API 額度不足、未開通計費，或請求過於頻繁。請檢查服務帳號。"
-        case .rejected(400): "服務不接受此次請求。請確認模型可用性，或更換參考圖片後重試。"
-        case .rejected(404): "此模型或服務目前無法使用，請選擇其他模型。"
-        case .rejected(let status): "生圖服務暫時無法完成請求（HTTP \(status)）。"
+        case .missingKey: L10n.text("請先在 AI 設定輸入此服務的 API key。")
+        case .referencesTooLarge: L10n.text("參考圖片超出 API 上傳大小限制。")
+        case .noImage: L10n.text("服務沒有回傳可用的圖片。可調整生成說明後重試。")
+        case .invalidResponse: L10n.text("無法讀取生圖服務的回應。")
+        case .rejected(401), .rejected(403): L10n.text("API key 無效，或帳號沒有使用此模型的權限。")
+        case .rejected(402), .rejected(429): L10n.text("API 額度不足、未開通計費，或請求過於頻繁。請檢查服務帳號。")
+        case .rejected(400): L10n.text("服務不接受此次請求。請確認模型可用性，或更換參考圖片後重試。")
+        case .rejected(404): L10n.text("此模型或服務目前無法使用，請選擇其他模型。")
+        case .rejected(let status): L10n.text("生圖服務暫時無法完成請求（HTTP %@）。", String(describing: status))
         }
     }
 }
@@ -145,7 +145,7 @@ public enum AIInbetween {
         canvas.resize(width: width, height: height)
         canvas.background = nil
         canvas.fit = .contain
-        return try ImageCodec.png(ImageCodec.render(Frame(png: image, name: "AI 補幀"), using: canvas))
+        return try ImageCodec.png(ImageCodec.render(Frame(png: image, name: L10n.text("AI 補幀")), using: canvas))
     }
 
     private static func closestRatio(width: Int, height: Int) -> String {

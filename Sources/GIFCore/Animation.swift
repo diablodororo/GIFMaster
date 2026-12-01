@@ -90,7 +90,7 @@ public struct Animation: Codable, Equatable, Sendable {
     public mutating func insertBlank(after id: UUID?) -> UUID {
         let index = id.flatMap { id in frames.firstIndex { $0.id == id } }.map { $0 + 1 } ?? frames.count
         let duration = index > 0 ? frames[index - 1].milliseconds : 100
-        let frame = Frame(png: Data(), name: "空白幀", milliseconds: duration, placeholder: true)
+        let frame = Frame(png: Data(), name: L10n.text("空白幀"), milliseconds: duration, placeholder: true)
         frames.insert(frame, at: index)
         return frame.id
     }
@@ -99,7 +99,7 @@ public struct Animation: Codable, Equatable, Sendable {
     public mutating func insertCanvas(after id: UUID?) -> UUID {
         let index = id.flatMap { id in frames.firstIndex { $0.id == id } }.map { $0 + 1 } ?? frames.count
         let duration = index > 0 ? frames[index - 1].milliseconds : 100
-        let frame = Frame(png: Data(), name: "繪圖幀", milliseconds: duration, drawingCanvas: true)
+        let frame = Frame(png: Data(), name: L10n.text("繪圖幀"), milliseconds: duration, drawingCanvas: true)
         frames.insert(frame, at: index)
         return frame.id
     }
@@ -108,7 +108,7 @@ public struct Animation: Codable, Equatable, Sendable {
         guard let index = frames.firstIndex(where: { $0.id == id && $0.isBlank }) else { throw CodecError.invalidProject }
         frames[index].placeholder = nil
         frames[index].drawingCanvas = true
-        frames[index].name = "繪圖幀"
+        frames[index].name = L10n.text("繪圖幀")
     }
 
     public mutating func setObjects(_ objects: [DrawingObject], for id: UUID) throws {

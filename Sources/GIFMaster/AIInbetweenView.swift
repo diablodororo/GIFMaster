@@ -40,51 +40,51 @@ struct AIFrameGenerationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
-            Label(isRedraw ? "AI 重繪" : "AI 補幀", systemImage: "sparkles").font(.title2.weight(.semibold))
-            Text(isRedraw ? "依照目前畫面的動作與構圖重繪成完整圖像。" : "根據前後兩幀，繪製一張中間動作。原本的影格不會被修改。")
+            Label(isRedraw ? L10n.text("AI 重繪") : L10n.text("AI 補幀"), systemImage: "sparkles").font(.title2.weight(.semibold))
+            Text(isRedraw ? L10n.text("依照目前畫面的動作與構圖重繪成完整圖像。") : L10n.text("根據前後兩幀，繪製一張中間動作。原本的影格不會被修改。"))
                 .foregroundStyle(.secondary)
             HStack(spacing: 12) {
                 if isRedraw {
-                    framePreview("目前畫面", data: previousPreview)
+                    framePreview(L10n.text("目前畫面"), data: previousPreview)
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    framePreview("重繪結果", data: candidate)
+                    framePreview(L10n.text("重繪結果"), data: candidate)
                     if usePrevious && hasStyleReference {
-                        framePreview("前一幀 · 風格參考", data: nextPreview)
+                        framePreview(L10n.text("前一幀 · 風格參考"), data: nextPreview)
                     }
                 } else {
-                    framePreview("前一幀", data: previousPreview)
+                    framePreview(L10n.text("前一幀"), data: previousPreview)
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    framePreview("中間幀", data: candidate)
+                    framePreview(L10n.text("中間幀"), data: candidate)
                     Image(systemName: "chevron.right").foregroundStyle(.secondary)
-                    framePreview("後一幀", data: nextPreview)
+                    framePreview(L10n.text("後一幀"), data: nextPreview)
                 }
             }
             if isRedraw {
-                Toggle("參考前一幀的角色外觀與畫風", isOn: $usePrevious)
+                Toggle(L10n.text("參考前一幀的角色外觀與畫風"), isOn: $usePrevious)
                     .disabled(!hasStyleReference || worker != nil)
-                    .help(hasStyleReference ? "目前幀決定動作，前一幀提供風格參考。" : "沒有可用的相鄰前一幀。")
+                    .help(hasStyleReference ? L10n.text("目前幀決定動作，前一幀提供風格參考。") : L10n.text("沒有可用的相鄰前一幀。"))
                 if !hasStyleReference {
-                    Text("沒有可用的前一幀，可直接重繪目前畫面。").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.text("沒有可用的前一幀，可直接重繪目前畫面。")).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            Picker("生圖模型", selection: $model) {
+            Picker(L10n.text("生圖模型"), selection: $model) {
                 ForEach(AIImageModel.allCases, id: \.self) { item in
                     Text("\(item.provider.title) · \(item.title)").tag(item)
                 }
             }
             .disabled(worker != nil)
-            TextField(isRedraw ? "風格與重繪說明（選填）" : "動作補充說明（選填）", text: $instruction, axis: .vertical)
+            TextField(isRedraw ? L10n.text("風格與重繪說明（選填）") : L10n.text("動作補充說明（選填）"), text: $instruction, axis: .vertical)
                 .lineLimit(2...4)
                 .textFieldStyle(.roundedBorder)
                 .disabled(worker != nil)
             HStack(alignment: .top) {
-                Text(isRedraw ? "生成會送出目前畫面及已啟用的風格參考，可能產生 API 費用。AI 不保證角色或透明度完全一致。採用後會替換此幀的圖像與繪圖物件，可復原；若要保留草稿，請先複製影格。停止等待可能仍會收費。" : "生成會傳送這兩張參考影格至所選服務，可能產生 API 費用。AI 不保證動作或透明度完全一致，請先檢查結果。停止等待可能仍會收費。")
+                Text(isRedraw ? L10n.text("生成會送出目前畫面及已啟用的風格參考，可能產生 API 費用。AI 不保證角色或透明度完全一致。採用後會替換此幀的圖像與繪圖物件，可復原；若要保留草稿，請先複製影格。停止等待可能仍會收費。") : L10n.text("生成會傳送這兩張參考影格至所選服務，可能產生 API 費用。AI 不保證動作或透明度完全一致，請先檢查結果。停止等待可能仍會收費。"))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                SettingsLink { Label("AI 設定", systemImage: "gearshape") }
+                SettingsLink { Label(L10n.text("AI 設定"), systemImage: "gearshape") }
             }
             if candidate != nil {
-                Text("採用的是上一次成功生成的畫面；修改設定後需重新生成才會生效。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("採用的是上一次成功生成的畫面；修改設定後需重新生成才會生效。")).font(.caption).foregroundStyle(.secondary)
             }
             if let failure {
                 Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red).font(.callout)
@@ -92,18 +92,18 @@ struct AIFrameGenerationView: View {
             if worker != nil {
                 HStack {
                     ProgressView().controlSize(.small)
-                    Text(isRedraw ? "正在重繪畫面…" : "正在生成中間幀…")
+                    Text(isRedraw ? L10n.text("正在重繪畫面…") : L10n.text("正在生成中間幀…"))
                     Spacer()
-                    Button("停止") { cancel() }
+                    Button(L10n.text("停止")) { cancel() }
                 }
             }
             Divider()
             HStack {
-                Button("關閉") { cancel(); dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("關閉")) { cancel(); dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button(candidate == nil ? (isRedraw ? "生成重繪" : "生成中間幀") : "重新生成") { generate() }
+                Button(candidate == nil ? (isRedraw ? L10n.text("生成重繪") : L10n.text("生成中間幀")) : L10n.text("重新生成")) { generate() }
                     .disabled(worker != nil)
-                Button(isRedraw ? "採用重繪結果" : "採用此影格") {
+                Button(isRedraw ? L10n.text("採用重繪結果") : L10n.text("採用此影格")) {
                     guard let candidate, let candidateModel else { return }
                     onAccept(candidate, candidateModel)
                     dismiss()
@@ -160,7 +160,7 @@ struct AIFrameGenerationView: View {
                         } else {
                             VStack(spacing: 6) {
                                 Image(systemName: "sparkles").font(.title)
-                                Text("待生成").font(.caption)
+                                Text(L10n.text("待生成")).font(.caption)
                             }
                             .padding(10)
                             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

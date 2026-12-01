@@ -7,11 +7,11 @@ enum DrawingTool: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .select: "選取"
-        case .brush: "畫筆"
-        case .line: "直線"
-        case .text: "文字"
-        case .erase: "橡皮擦"
+        case .select: L10n.text("選取")
+        case .brush: L10n.text("畫筆")
+        case .line: L10n.text("直線")
+        case .text: L10n.text("文字")
+        case .erase: L10n.text("橡皮擦")
         }
     }
 
@@ -27,11 +27,11 @@ enum DrawingTool: String, CaseIterable {
 
     var hint: String {
         switch self {
-        case .select: "點選新增內容，拖曳移動；雙擊文字可編輯。"
-        case .brush: "在畫布上按住並拖曳，放開完成一筆。"
-        case .line: "拖曳畫直線，按住 Shift 限制角度。"
-        case .text: "點擊畫布輸入文字；可再次選取修改。"
-        case .erase: "拖過筆畫即可移除整筆，不會擦掉底圖或文字。"
+        case .select: L10n.text("點選新增內容，拖曳移動；雙擊文字可編輯。")
+        case .brush: L10n.text("在畫布上按住並拖曳，放開完成一筆。")
+        case .line: L10n.text("拖曳畫直線，按住 Shift 限制角度。")
+        case .text: L10n.text("點擊畫布輸入文字；可再次選取修改。")
+        case .erase: L10n.text("拖過筆畫即可移除整筆，不會擦掉底圖或文字。")
         }
     }
 }
@@ -66,7 +66,7 @@ struct DrawingTextSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(target.existing ? "編輯文字" : "新增文字").font(.title2.weight(.semibold))
+            Text(target.existing ? L10n.text("編輯文字") : L10n.text("新增文字")).font(.title2.weight(.semibold))
             TextEditor(text: $text)
                 .font(.body)
                 .focused($focused)
@@ -75,11 +75,11 @@ struct DrawingTextSheet: View {
                 .padding(8)
                 .background(EditorTheme.panel, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(EditorTheme.divider))
-                .accessibilityLabel("文字內容")
+                .accessibilityLabel(L10n.text("文字內容"))
             HStack {
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("完成文字") {
+                Button(L10n.text("完成文字")) {
                     var object = target.object
                     object.text = text
                     apply(object)
@@ -107,27 +107,27 @@ struct NewCanvasSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("新建繪圖畫布", systemImage: "paintbrush.pointed").font(.title2.weight(.semibold))
+            Label(L10n.text("新建繪圖畫布"), systemImage: "paintbrush.pointed").font(.title2.weight(.semibold))
             Grid(alignment: .leading, verticalSpacing: 12) {
                 GridRow {
-                    Text("寬度")
-                    TextField("寬度", value: $width, format: .number.grouping(.never)).frame(width: 95)
+                    Text(L10n.text("寬度"))
+                    TextField(L10n.text("寬度"), value: $width, format: .number.grouping(.never)).frame(width: 95)
                     Text("px")
                 }
                 GridRow {
-                    Text("高度")
-                    TextField("高度", value: $height, format: .number.grouping(.never)).frame(width: 95)
+                    Text(L10n.text("高度"))
+                    TextField(L10n.text("高度"), value: $height, format: .number.grouping(.never)).frame(width: 95)
                     Text("px")
                 }
             }
-            Toggle("透明背景", isOn: $transparent)
-            if !transparent { ColorPicker("背景顏色", selection: $background, supportsOpacity: false) }
-            Text("預設 10 FPS，可隨時在動畫設定中調整。").font(.caption).foregroundStyle(.secondary)
-            if !valid { Text("寬與高必須為 1–8192 px。").foregroundStyle(.red).font(.caption) }
+            Toggle(L10n.text("透明背景"), isOn: $transparent)
+            if !transparent { ColorPicker(L10n.text("背景顏色"), selection: $background, supportsOpacity: false) }
+            Text(L10n.text("預設 10 FPS，可隨時在動畫設定中調整。")).font(.caption).foregroundStyle(.secondary)
+            if !valid { Text(L10n.text("寬與高必須為 1–8192 px。")).foregroundStyle(.red).font(.caption) }
             HStack {
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("建立畫布") {
+                Button(L10n.text("建立畫布")) {
                     create(width, height, transparent ? nil : rgba(background))
                     dismiss()
                 }
@@ -160,34 +160,34 @@ struct DrawingInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Label("編輯屬性", systemImage: "slider.horizontal.3").font(.headline)
+                Label(L10n.text("編輯屬性"), systemImage: "slider.horizontal.3").font(.headline)
                 Text(session.tool.hint).font(.callout).foregroundStyle(.secondary)
                 if session.tool != .erase && (session.tool != .select || editingObject != nil) {
                     VStack(alignment: .leading, spacing: 12) {
-                        ColorPicker("顏色", selection: Binding(get: { Color(cgColor: style.color.color) }, set: { value in update { $0.color = rgba(value) } }), supportsOpacity: false)
+                        ColorPicker(L10n.text("顏色"), selection: Binding(get: { Color(cgColor: style.color.color) }, set: { value in update { $0.color = rgba(value) } }), supportsOpacity: false)
                         if textStyle {
-                            Picker("字型", selection: binding(\.fontName)) {
+                            Picker(L10n.text("字型"), selection: binding(\.fontName)) {
                                 ForEach(fontNames, id: \.self) { Text($0).tag($0) }
                             }
                             HStack {
-                                Text("字級")
+                                Text(L10n.text("字級"))
                                 Spacer()
-                                TextField("字級", value: binding(\.fontSize), format: .number).frame(width: 75)
+                                TextField(L10n.text("字級"), value: binding(\.fontSize), format: .number).frame(width: 75)
                                 Text("px")
                             }
-                            Toggle("粗體", isOn: binding(\.bold))
+                            Toggle(L10n.text("粗體"), isOn: binding(\.bold))
                         } else {
                             HStack {
-                                Text("線寬")
+                                Text(L10n.text("線寬"))
                                 Spacer()
-                                TextField("線寬", value: binding(\.lineWidth), format: .number).frame(width: 75)
+                                TextField(L10n.text("線寬"), value: binding(\.lineWidth), format: .number).frame(width: 75)
                                 Text("px")
                             }
                         }
                         HStack {
-                            Text("不透明度")
+                            Text(L10n.text("不透明度"))
                             Slider(value: binding(\.opacity), in: 0...1)
-                                .accessibilityLabel("不透明度")
+                                .accessibilityLabel(L10n.text("不透明度"))
                             Text("\(Int(style.opacity * 100))%").monospacedDigit().frame(width: 42)
                         }
                     }
@@ -195,11 +195,11 @@ struct DrawingInspector: View {
                     .background(EditorTheme.panel, in: RoundedRectangle(cornerRadius: 8))
                 }
                 Divider()
-                Label("描繪參考", systemImage: "square.on.square").font(.headline)
-                Toggle("洋蔥皮（前一幀）", isOn: $session.onion)
+                Label(L10n.text("描繪參考"), systemImage: "square.on.square").font(.headline)
+                Toggle(L10n.text("洋蔥皮（前一幀）"), isOn: $session.onion)
                 if session.onion {
                     HStack {
-                        Text("參考透明度")
+                        Text(L10n.text("參考透明度"))
                         Slider(value: $session.onionOpacity, in: 0.05...0.8)
                         Text("\(Int(session.onionOpacity * 100))%").monospacedDigit()
                     }
@@ -207,40 +207,40 @@ struct DrawingInspector: View {
                 }
                 Divider()
                 HStack {
-                    Text("新增內容").font(.headline)
+                    Text(L10n.text("新增內容")).font(.headline)
                     Spacer()
-                    Text("\(frame.objects.count) 個").foregroundStyle(.secondary).font(.caption)
+                    Text(L10n.text("%@ 個", String(describing: frame.objects.count))).foregroundStyle(.secondary).font(.caption)
                 }
                 if !frame.objects.isEmpty {
-                    Picker("選取物件", selection: Binding<UUID?>(get: { session.selectedID }, set: { id in
+                    Picker(L10n.text("選取物件"), selection: Binding<UUID?>(get: { session.selectedID }, set: { id in
                         session.choose(.select)
                         session.selectedID = id
                     })) {
-                        Text("未選取").tag(UUID?.none)
+                        Text(L10n.text("未選取")).tag(UUID?.none)
                         ForEach(Array(frame.objects.enumerated()), id: \.element.id) { index, object in
                             Text(objectTitle(object, index: index)).tag(Optional(object.id))
                         }
                     }
                 }
                 if let selected {
-                    if selected.kind == .text { Button("編輯文字") { editText(selected) } }
+                    if selected.kind == .text { Button(L10n.text("編輯文字")) { editText(selected) } }
                     HStack {
-                        Button("移至最上層") { reorder(selected, top: true) }
-                        Button("移至最下層") { reorder(selected, top: false) }
+                        Button(L10n.text("移至最上層")) { reorder(selected, top: true) }
+                        Button(L10n.text("移至最下層")) { reorder(selected, top: false) }
                     }
-                    Button("刪除選取物件", role: .destructive) {
+                    Button(L10n.text("刪除選取物件"), role: .destructive) {
                         change(frame.objects.filter { $0.id != selected.id })
                         session.selectedID = nil
                     }
                 } else {
-                    Text("切換選取工具即可移動或修改物件。").font(.caption).foregroundStyle(.secondary)
+                    Text(L10n.text("切換選取工具即可移動或修改物件。")).font(.caption).foregroundStyle(.secondary)
                 }
-                Button("清除新增內容", role: .destructive) {
+                Button(L10n.text("清除新增內容"), role: .destructive) {
                     change([])
                     session.selectedID = nil
                 }
                 .disabled(frame.objects.isEmpty)
-                Text("只影響目前影格，原始底圖不會被修改。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("只影響目前影格，原始底圖不會被修改。")).font(.caption).foregroundStyle(.secondary)
             }
             .padding(16)
         }
@@ -254,9 +254,9 @@ struct DrawingInspector: View {
 
     private func objectTitle(_ object: DrawingObject, index: Int) -> String {
         switch object.kind {
-        case .stroke: "\(index + 1). 筆畫"
-        case .line: "\(index + 1). 直線"
-        case .text: "\(index + 1). 文字 · \(object.text.prefix(18))"
+        case .stroke: L10n.text("%@. 筆畫", String(describing: index + 1))
+        case .line: L10n.text("%@. 直線", String(describing: index + 1))
+        case .text: L10n.text("%@. 文字 · %@", String(describing: index + 1), String(describing: object.text.prefix(18)))
         }
     }
 
@@ -337,7 +337,7 @@ final class DrawingCanvasView: NSView {
         wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("繪圖畫布")
+        setAccessibilityLabel(L10n.text("繪圖畫布"))
     }
 
     required init?(coder: NSCoder) { nil }

@@ -3,7 +3,7 @@ import Foundation
 public enum AIBatchMode: String, CaseIterable, Sendable {
     case redraw, inbetween
 
-    public var title: String { self == .redraw ? "重繪" : "補幀" }
+    public var title: String { self == .redraw ? L10n.text("重繪") : L10n.text("補幀") }
 }
 
 public struct AIBatchPlan: Sendable {
@@ -28,7 +28,7 @@ public struct AIBatchPlan: Sendable {
         for id in ids {
             guard let image = candidates[id] else { continue }
             switch mode {
-            case .redraw: try updated.replaceWithRedraw(id: id, image: image, name: "AI 重繪-\(model.rawValue)")
+            case .redraw: try updated.replaceWithRedraw(id: id, image: image, name: L10n.text("AI 重繪-%@", String(describing: model.rawValue)))
             case .inbetween: try updated.fillBlank(id: id, image: image, name: "AI-\(model.rawValue)")
             }
         }

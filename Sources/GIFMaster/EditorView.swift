@@ -102,23 +102,23 @@ struct EditorView: View {
         .background(EditorTheme.surface)
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {
-                Button { requestReplace() } label: { HStack(spacing: 5) { Image(systemName: "folder"); Text("開啟") } }
-                Button { chooseFiles(.insert) } label: { HStack(spacing: 5) { Image(systemName: "plus.rectangle.on.rectangle"); Text("加入圖片") } }
+                Button { requestReplace() } label: { HStack(spacing: 5) { Image(systemName: "folder"); Text(L10n.text("開啟")) } }
+                Button { chooseFiles(.insert) } label: { HStack(spacing: 5) { Image(systemName: "plus.rectangle.on.rectangle"); Text(L10n.text("加入圖片")) } }
             }
             ToolbarItemGroup {
-                Button { undoManager?.undo() } label: { Label("復原", systemImage: "arrow.uturn.backward") }
+                Button { undoManager?.undo() } label: { Label(L10n.text("復原"), systemImage: "arrow.uturn.backward") }
                     .disabled(undoManager?.canUndo != true)
-                Button { undoManager?.redo() } label: { Label("重做", systemImage: "arrow.uturn.forward") }
+                Button { undoManager?.redo() } label: { Label(L10n.text("重做"), systemImage: "arrow.uturn.forward") }
                     .disabled(undoManager?.canRedo != true)
-                Button { endDrawing(); stop(); showBatch = true } label: { HStack(spacing: 5) { Image(systemName: "sparkles.rectangle.stack"); Text("批次 AI") } }
+                Button { endDrawing(); stop(); showBatch = true } label: { HStack(spacing: 5) { Image(systemName: "sparkles.rectangle.stack"); Text(L10n.text("批次 AI")) } }
                     .disabled(!hasFrames)
-                    .help("批次重繪或補幀")
-                Button { endDrawing(); stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text("匯出 PNG") } }
+                    .help(L10n.text("批次重繪或補幀"))
+                Button { endDrawing(); stop(); showPNGExport = true } label: { HStack(spacing: 5) { Image(systemName: "photo"); Text(L10n.text("匯出 PNG")) } }
                     .disabled(!hasImages)
-                Button { endDrawing(); stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text("匯出 GIF") } }
+                Button { endDrawing(); stop(); showGIFExport = true } label: { HStack(spacing: 5) { Image(systemName: "square.and.arrow.up"); Text(L10n.text("匯出 GIF")) } }
                     .buttonStyle(.borderedProminent)
                     .disabled(!hasFrames || hasBlanks)
-                    .help(hasBlanks ? "請先填入或刪除空白幀" : "匯出 GIF")
+                    .help(hasBlanks ? L10n.text("請先填入或刪除空白幀") : L10n.text("匯出 GIF"))
             }
         }
         .disabled(busy)
@@ -126,8 +126,8 @@ struct EditorView: View {
             if busy {
                 VStack(spacing: 12) {
                     ProgressView()
-                    Text("正在讀取圖片…").font(.headline)
-                    Button("取消") { work?.cancel() }
+                    Text(L10n.text("正在讀取圖片…")).font(.headline)
+                    Button(L10n.text("取消")) { work?.cancel() }
                 }
                 .padding(24)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
@@ -135,13 +135,13 @@ struct EditorView: View {
                 .disabled(false)
             }
         }
-        .alert("無法完成操作", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
-            Button("好") { error = nil }
+        .alert(L10n.text("無法完成操作"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button(L10n.text("好")) { error = nil }
         } message: { Text(error ?? "") }
-        .confirmationDialog("要替換目前的畫面嗎？", isPresented: $confirmReplace, titleVisibility: .visible) {
-            Button("開啟並替換", role: .destructive) { chooseFiles(.replace) }
-            Button("取消", role: .cancel) {}
-        } message: { Text("目前的畫面會被新檔案取代。你可以使用復原取回原本的內容。") }
+        .confirmationDialog(L10n.text("要替換目前的畫面嗎？"), isPresented: $confirmReplace, titleVisibility: .visible) {
+            Button(L10n.text("開啟並替換"), role: .destructive) { chooseFiles(.replace) }
+            Button(L10n.text("取消"), role: .cancel) {}
+        } message: { Text(L10n.text("目前的畫面會被新檔案取代。你可以使用復原取回原本的內容。")) }
         .sheet(isPresented: $showNewCanvas) {
             NewCanvasSheet { width, height, background in
                 var next = GIFCore.Animation()
@@ -156,10 +156,10 @@ struct EditorView: View {
                 focusDrawing(id)
             }
         }
-        .confirmationDialog("將空白幀轉為繪圖畫布？", isPresented: Binding(get: { blankDrawingTarget != nil }, set: { if !$0 { blankDrawingTarget = nil } }), titleVisibility: .visible, presenting: blankDrawingTarget) { id in
-            Button("開始繪圖") { fillDrawingCanvas(id) }
-            Button("取消", role: .cancel) {}
-        } message: { _ in Text("此幀將成為可播放的畫面。可以使用復原回到未填入的空白幀。") }
+        .confirmationDialog(L10n.text("將空白幀轉為繪圖畫布？"), isPresented: Binding(get: { blankDrawingTarget != nil }, set: { if !$0 { blankDrawingTarget = nil } }), titleVisibility: .visible, presenting: blankDrawingTarget) { id in
+            Button(L10n.text("開始繪圖")) { fillDrawingCanvas(id) }
+            Button(L10n.text("取消"), role: .cancel) {}
+        } message: { _ in Text(L10n.text("此幀將成為可播放的畫面。可以使用復原回到未填入的空白幀。")) }
         .sheet(item: $textTarget) { target in
             DrawingTextSheet(target: target) { object in
                 guard let frame = frames.first(where: { $0.id == target.frameID }) else { return }
@@ -179,7 +179,7 @@ struct EditorView: View {
         .sheet(item: $aiTarget) { target in
             AIFrameGenerationView(animation: target.animation, job: .inbetween(target.references)) { image, model in
                 guard animation.references(for: target.id) == target.references else {
-                    error = "參考畫面已變更，請重新生成中間幀。"
+                    error = L10n.text("參考畫面已變更，請重新生成中間幀。")
                     return
                 }
                 do { try fillBlank(target.id, image: image, name: "AI-\(model.rawValue)") }
@@ -189,14 +189,14 @@ struct EditorView: View {
         .sheet(item: $redrawTarget) { target in
             AIFrameGenerationView(animation: target.animation, job: .redraw(target.references)) { image, model in
                 guard animation == target.animation else {
-                    error = "專案內容已變更，請重新開啟 AI 重繪。"
+                    error = L10n.text("專案內容已變更，請重新開啟 AI 重繪。")
                     return
                 }
                 var next = animation
                 do {
-                    try next.replaceWithRedraw(id: target.id, image: image, name: "AI 重繪-\(model.rawValue)")
+                    try next.replaceWithRedraw(id: target.id, image: image, name: L10n.text("AI 重繪-%@", String(describing: model.rawValue)))
                     document.animation = next
-                    status = "已採用重繪畫面"
+                    status = L10n.text("已採用重繪畫面")
                 } catch { self.error = error.localizedDescription }
             }
         }
@@ -204,7 +204,7 @@ struct EditorView: View {
             AIBatchView(animation: animation, selection: selectedIDs) { plan, candidates, model in
                 do {
                     document.animation = try plan.applying(candidates, to: animation, model: model)
-                    status = "已採用 \(candidates.count) 張 AI 生成影格"
+                    status = L10n.text("已採用 %@ 張 AI 生成影格", String(describing: candidates.count))
                 } catch { self.error = error.localizedDescription }
             }
         }
@@ -229,23 +229,23 @@ struct EditorView: View {
     private var preview: some View {
         VStack(spacing: 0) {
             HStack {
-                Label(isDrawing ? "編輯畫面 · 第 \(index + 1) 幀" : "預覽", systemImage: isDrawing ? "pencil.and.outline" : "play.rectangle")
+                Label(isDrawing ? L10n.text("編輯畫面 · 第 %@ 幀", String(describing: index + 1)) : L10n.text("預覽"), systemImage: isDrawing ? "pencil.and.outline" : "play.rectangle")
                     .font(.headline)
                 Spacer()
-                Picker("預覽縮放", selection: $zoom) {
-                    Text("符合視窗").tag(0)
+                Picker(L10n.text("預覽縮放"), selection: $zoom) {
+                    Text(L10n.text("符合視窗")).tag(0)
                     ForEach([25, 50, 100, 200, 400], id: \.self) { Text("\($0)%").tag($0) }
                 }
                 .labelsHidden()
                 .frame(width: 116)
                 if let frame = activeFrame, frame.canRedraw {
-                    Button { openRedraw(frame.id) } label: { Label("AI 重繪…", systemImage: "sparkles") }
-                        .help("以目前影格生成新圖像")
+                    Button { openRedraw(frame.id) } label: { Label(L10n.text("AI 重繪…"), systemImage: "sparkles") }
+                        .help(L10n.text("以目前影格生成新圖像"))
                 }
                 if drawingMode {
-                    Button("完成") { endDrawing() }.buttonStyle(.borderedProminent)
+                    Button(L10n.text("完成")) { endDrawing() }.buttonStyle(.borderedProminent)
                 } else if let frame = activeFrame, !frame.isBlank {
-                    Button { startDrawing() } label: { Label("編輯畫面", systemImage: "pencil") }
+                    Button { startDrawing() } label: { Label(L10n.text("編輯畫面"), systemImage: "pencil") }
                 }
             }
             .padding(.horizontal, 16)
@@ -286,18 +286,18 @@ struct EditorView: View {
                     Image(systemName: "film.stack")
                         .font(.system(size: 46, weight: .light))
                         .foregroundStyle(EditorTheme.accent)
-                    Text("從圖片或畫布開始").font(.title2.weight(.semibold))
-                    Text("開啟 GIF、加入圖片，或直接繪製逐格動畫。")
+                    Text(L10n.text("從圖片或畫布開始")).font(.title2.weight(.semibold))
+                    Text(L10n.text("開啟 GIF、加入圖片，或直接繪製逐格動畫。"))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     HStack {
-                        Button("開啟 GIF") { chooseFiles(.replace) }
+                        Button(L10n.text("開啟 GIF")) { chooseFiles(.replace) }
                             .buttonStyle(.borderedProminent)
-                        Button("加入圖片") { chooseFiles(.insert) }
-                        Button("新建畫布") { showNewCanvas = true }
+                        Button(L10n.text("加入圖片")) { chooseFiles(.insert) }
+                        Button(L10n.text("新建畫布")) { showNewCanvas = true }
                             .buttonStyle(.borderedProminent)
                     }
-                    Text("也可以將檔案拖曳到這裡")
+                    Text(L10n.text("也可以將檔案拖曳到這裡"))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -311,20 +311,20 @@ struct EditorView: View {
         let canGenerate = animation.references(for: frame.id) != nil
         return VStack(spacing: 14) {
             Image(systemName: "rectangle.dashed").font(.system(size: 44, weight: .light)).foregroundStyle(EditorTheme.accent)
-            Text("空白幀").font(.title2.weight(.semibold))
-            Text("匯入圖片、使用 AI 補幀，或直接在畫布上繪圖。")
+            Text(L10n.text("空白幀")).font(.title2.weight(.semibold))
+            Text(L10n.text("匯入圖片、使用 AI 補幀，或直接在畫布上繪圖。"))
                 .foregroundStyle(.secondary).multilineTextAlignment(.center)
             HStack(spacing: 10) {
-                Button { importIntoBlank(frame.id) } label: { Label("匯入圖片…", systemImage: "photo.badge.plus") }
-                Button { blankDrawingTarget = frame.id } label: { Label("開始繪圖", systemImage: "paintbrush.pointed") }
-                Button { openAI(frame.id) } label: { Label("AI 補幀…", systemImage: "sparkles") }
+                Button { importIntoBlank(frame.id) } label: { Label(L10n.text("匯入圖片…"), systemImage: "photo.badge.plus") }
+                Button { blankDrawingTarget = frame.id } label: { Label(L10n.text("開始繪圖"), systemImage: "paintbrush.pointed") }
+                Button { openAI(frame.id) } label: { Label(L10n.text("AI 補幀…"), systemImage: "sparkles") }
                     .buttonStyle(.borderedProminent).disabled(!canGenerate)
             }
             if !canGenerate {
-                Text("AI 補幀需要前、後相鄰各一張已填入的影格。")
+                Text(L10n.text("AI 補幀需要前、後相鄰各一張已填入的影格。"))
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
-            SettingsLink { Label("AI 設定", systemImage: "gearshape") }
+            SettingsLink { Label(L10n.text("AI 設定"), systemImage: "gearshape") }
                 .font(.caption)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -346,12 +346,12 @@ struct EditorView: View {
                 }
                 Divider().frame(height: 24)
                 Button { drawingSession.onion.toggle() } label: {
-                    Label("洋蔥皮", systemImage: "square.on.square")
+                    Label(L10n.text("洋蔥皮"), systemImage: "square.on.square")
                         .padding(5)
                         .background(drawingSession.onion ? EditorTheme.accent.opacity(0.2) : Color.clear, in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
-                .help("半透明顯示前一幀")
+                .help(L10n.text("半透明顯示前一幀"))
                 .accessibilityAddTraits(drawingSession.onion ? .isSelected : [])
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
@@ -404,7 +404,7 @@ struct EditorView: View {
         let id = next.insertCanvas(after: activeFrame?.id)
         document.animation = next
         focusDrawing(id)
-        status = "已新增繪圖幀"
+        status = L10n.text("已新增繪圖幀")
     }
 
     private func fillDrawingCanvas(_ id: UUID) {
@@ -413,7 +413,7 @@ struct EditorView: View {
             try next.fillBlankWithCanvas(id: id)
             document.animation = next
             focusDrawing(id)
-            status = "已建立繪圖畫布"
+            status = L10n.text("已建立繪圖畫布")
         } catch { self.error = error.localizedDescription }
     }
 
@@ -434,27 +434,27 @@ struct EditorView: View {
         VStack(spacing: 8) {
             Slider(value: Binding(get: { Double(index) }, set: { stop(); focus(at: Int($0.rounded())) }), in: 0...Double(max(1, frames.count - 1)), step: 1)
                 .disabled(frames.count < 2)
-                .accessibilityLabel("播放進度")
+                .accessibilityLabel(L10n.text("播放進度"))
             HStack(spacing: 14) {
-                Text("\(index + 1) / \(frames.count) 幀")
+                Text(L10n.text("%@ / %@ 幀", String(describing: index + 1), String(describing: frames.count)))
                     .font(.system(.caption, design: .monospaced))
                     .foregroundStyle(.secondary)
                 Spacer()
-                transport("backward.end.fill", "第一幀") { stop(); focus(at: 0) }
-                transport("backward.frame.fill", "上一幀") { stop(); focus(at: index - 1) }
-                transport(playing ? "pause.fill" : "play.fill", playing ? "暫停" : "播放") { playing ? stop() : play() }
+                transport("backward.end.fill", L10n.text("第一幀")) { stop(); focus(at: 0) }
+                transport("backward.frame.fill", L10n.text("上一幀")) { stop(); focus(at: index - 1) }
+                transport(playing ? "pause.fill" : "play.fill", playing ? L10n.text("暫停") : L10n.text("播放")) { playing ? stop() : play() }
                     .font(.title2)
                     .keyboardShortcut(.space, modifiers: [])
                     .disabled(hasBlanks)
-                    .help(hasBlanks ? "請先填入或刪除空白幀" : "播放動畫")
-                transport("forward.frame.fill", "下一幀") { stop(); focus(at: index + 1) }
-                transport("forward.end.fill", "最後一幀") { stop(); focus(at: frames.count - 1) }
+                    .help(hasBlanks ? L10n.text("請先填入或刪除空白幀") : L10n.text("播放動畫"))
+                transport("forward.frame.fill", L10n.text("下一幀")) { stop(); focus(at: index + 1) }
+                transport("forward.end.fill", L10n.text("最後一幀")) { stop(); focus(at: frames.count - 1) }
                 Spacer()
-                Toggle("循環預覽", isOn: $repeatPreview).toggleStyle(.checkbox)
-                    .help("關閉時依匯出播放次數停止；若設定無限循環，則預覽一次。")
+                Toggle(L10n.text("循環預覽"), isOn: $repeatPreview).toggleStyle(.checkbox)
+                    .help(L10n.text("關閉時依匯出播放次數停止；若設定無限循環，則預覽一次。"))
             }
             HStack {
-                Text(String(format: "%.2f 秒 / %.2f 秒", elapsed, animation.duration))
+                Text(String(format: L10n.text("%.2f 秒 / %.2f 秒"), elapsed, animation.duration))
                 Spacer()
                 Text("\(animation.width) × \(animation.height) px")
             }
@@ -479,12 +479,12 @@ struct EditorView: View {
     private var inspector: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("動畫設定").font(.headline)
+                Text(L10n.text("動畫設定")).font(.headline)
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle("播放時間", "clock")
-                    Picker("時間模式", selection: setting(\.timing)) {
-                        Text("逐幀時間").tag(TimingMode.individual)
-                        Text("固定 FPS").tag(TimingMode.fixed)
+                    sectionTitle(L10n.text("播放時間"), "clock")
+                    Picker(L10n.text("時間模式"), selection: setting(\.timing)) {
+                        Text(L10n.text("逐幀時間")).tag(TimingMode.individual)
+                        Text(L10n.text("固定 FPS")).tag(TimingMode.fixed)
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()
@@ -496,74 +496,74 @@ struct EditorView: View {
                                 .multilineTextAlignment(.trailing)
                                 .frame(width: 88)
                         }
-                        Text("實際每幀 \(activeFrame.map(animation.delay(for:)) ?? 100) ms")
+                        Text(L10n.text("實際每幀 %@ ms", String(describing: activeFrame.map(animation.delay(for:)) ?? 100)))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     HStack {
-                        Text("動畫長度")
+                        Text(L10n.text("動畫長度"))
                         Spacer()
-                        Text(String(format: "%.2f 秒", animation.duration)).monospacedDigit()
+                        Text(String(format: L10n.text("%.2f 秒"), animation.duration)).monospacedDigit()
                     }
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle("選取畫面", "rectangle.stack")
+                    sectionTitle(L10n.text("選取畫面"), "rectangle.stack")
                     if hasFrames {
-                        Text("已選取 \(selectedIDs.count) 幀").font(.caption).foregroundStyle(.secondary)
+                        Text(L10n.text("已選取 %@ 幀", String(describing: selectedIDs.count))).font(.caption).foregroundStyle(.secondary)
                         if animation.timing == .individual {
                             DurationField(value: frames.first(where: { selectedIDs.contains($0.id) })?.milliseconds ?? 100, mixed: Set(frames.filter { selectedIDs.contains($0.id) }.map(\.milliseconds)).count > 1) { milliseconds in
                                 mutate { $0.setDuration(milliseconds, ids: selectedIDs) }
                             }
-                            Text("GIF 以 10 ms 為時間單位。").font(.caption).foregroundStyle(.secondary)
+                            Text(L10n.text("GIF 以 10 ms 為時間單位。")).font(.caption).foregroundStyle(.secondary)
                         } else {
-                            Text("目前使用固定 FPS。").foregroundStyle(.secondary).font(.caption)
+                            Text(L10n.text("目前使用固定 FPS。")).foregroundStyle(.secondary).font(.caption)
                         }
                     } else {
-                        Text("尚未選取畫面").foregroundStyle(.secondary)
+                        Text(L10n.text("尚未選取畫面")).foregroundStyle(.secondary)
                     }
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle("輸出尺寸", "aspectratio")
+                    sectionTitle(L10n.text("輸出尺寸"), "aspectratio")
                     HStack {
-                        Text("寬度")
+                        Text(L10n.text("寬度"))
                         Spacer()
-                        TextField("寬度", value: dimension(width: true), format: .number.grouping(.never))
+                        TextField(L10n.text("寬度"), value: dimension(width: true), format: .number.grouping(.never))
                             .multilineTextAlignment(.trailing).frame(width: 76)
                         Text("px").foregroundStyle(.secondary)
                     }
                     HStack {
-                        Text("高度")
+                        Text(L10n.text("高度"))
                         Spacer()
-                        TextField("高度", value: dimension(width: false), format: .number.grouping(.never))
+                        TextField(L10n.text("高度"), value: dimension(width: false), format: .number.grouping(.never))
                             .multilineTextAlignment(.trailing).frame(width: 76)
                         Text("px").foregroundStyle(.secondary)
                     }
-                    Toggle("鎖定長寬比例", isOn: $lockRatio)
+                    Toggle(L10n.text("鎖定長寬比例"), isOn: $lockRatio)
                     HStack {
-                        Text("縮放比例")
+                        Text(L10n.text("縮放比例"))
                         Spacer()
-                        TextField("縮放比例", value: Binding(get: { Int((Double(animation.width) / Double(animation.originalWidth) * 100).rounded()) }, set: { value in
+                        TextField(L10n.text("縮放比例"), value: Binding(get: { Int((Double(animation.width) / Double(animation.originalWidth) * 100).rounded()) }, set: { value in
                             let factor = min(Double(GIFCore.Animation.maximumDimension) / Double(max(animation.originalWidth, animation.originalHeight)), Double(min(819200, max(1, value))) / 100)
                             mutate { $0.resize(width: Int((Double($0.originalWidth) * factor).rounded()), height: Int((Double($0.originalHeight) * factor).rounded())) }
                         }), format: .number.grouping(.never))
                         .multilineTextAlignment(.trailing).frame(width: 76)
                         Text("%").foregroundStyle(.secondary)
                     }
-                    Picker("畫面適配", selection: setting(\.fit)) {
-                        Text("等比例置入").tag(FitMode.contain)
-                        Text("等比例填滿").tag(FitMode.cover)
-                        Text("拉伸").tag(FitMode.stretch)
+                    Picker(L10n.text("畫面適配"), selection: setting(\.fit)) {
+                        Text(L10n.text("等比例置入")).tag(FitMode.contain)
+                        Text(L10n.text("等比例填滿")).tag(FitMode.cover)
+                        Text(L10n.text("拉伸")).tag(FitMode.stretch)
                     }
-                    Picker("縮放品質", selection: setting(\.resampling)) {
-                        Text("平滑縮放").tag(Resampling.smooth)
-                        Text("像素保真").tag(Resampling.pixel)
+                    Picker(L10n.text("縮放品質"), selection: setting(\.resampling)) {
+                        Text(L10n.text("平滑縮放")).tag(Resampling.smooth)
+                        Text(L10n.text("像素保真")).tag(Resampling.pixel)
                     }
-                    Toggle("透明背景", isOn: Binding(get: { animation.background == nil }, set: { transparent in
+                    Toggle(L10n.text("透明背景"), isOn: Binding(get: { animation.background == nil }, set: { transparent in
                         mutate { $0.background = transparent ? nil : RGBA(red: 1, green: 1, blue: 1) }
                     }))
                     if let background = animation.background {
-                        ColorPicker("背景顏色", selection: Binding(get: { Color(cgColor: background.color) }, set: { color in
+                        ColorPicker(L10n.text("背景顏色"), selection: Binding(get: { Color(cgColor: background.color) }, set: { color in
                             if let converted = NSColor(color).usingColorSpace(.sRGB) {
                                 mutate { $0.background = RGBA(red: converted.redComponent, green: converted.greenComponent, blue: converted.blueComponent) }
                             }
@@ -572,19 +572,19 @@ struct EditorView: View {
                 }
                 Divider()
                 VStack(alignment: .leading, spacing: 8) {
-                    sectionTitle("匯出循環", "repeat")
-                    Picker("播放方式", selection: Binding(get: { animation.plays == 0 ? 0 : animation.plays == 1 ? 1 : 2 }, set: { value in
+                    sectionTitle(L10n.text("匯出循環"), "repeat")
+                    Picker(L10n.text("播放方式"), selection: Binding(get: { animation.plays == 0 ? 0 : animation.plays == 1 ? 1 : 2 }, set: { value in
                         mutate { $0.plays = value == 2 ? 2 : value }
                     })) {
-                        Text("無限循環").tag(0)
-                        Text("播放一次").tag(1)
-                        Text("指定次數").tag(2)
+                        Text(L10n.text("無限循環")).tag(0)
+                        Text(L10n.text("播放一次")).tag(1)
+                        Text(L10n.text("指定次數")).tag(2)
                     }
                     if animation.plays > 1 {
                         HStack {
-                            Text("總播放次數")
+                            Text(L10n.text("總播放次數"))
                             Spacer()
-                            TextField("次數", value: Binding(get: { animation.plays }, set: { n in mutate { $0.plays = min(65536, max(2, n)) } }), format: .number.grouping(.never))
+                            TextField(L10n.text("次數"), value: Binding(get: { animation.plays }, set: { n in mutate { $0.plays = min(65536, max(2, n)) } }), format: .number.grouping(.never))
                                 .frame(width: 76)
                         }
                     }
@@ -624,36 +624,36 @@ struct EditorView: View {
     private var timeline: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text("畫面序列").font(.headline)
-                Text("\(frames.count) 幀").foregroundStyle(.secondary).monospacedDigit()
+                Text(L10n.text("畫面序列")).font(.headline)
+                Text(L10n.text("%@ 幀", String(describing: frames.count))).foregroundStyle(.secondary).monospacedDigit()
                 Spacer()
-                Button { chooseFiles(.insert) } label: { Label("插入", systemImage: "plus") }
-                Button { addDrawingCanvas() } label: { Label("新增畫布", systemImage: "paintbrush.pointed") }
-                Button { insertBlank(after: activeFrame?.id) } label: { Label("空白幀", systemImage: "rectangle.dashed") }
-                    .help("在目前畫面後插入空白幀")
-                    .accessibilityLabel("插入空白幀")
-                Button { mutate { selection = $0.duplicate(ids: selectedIDs) }; current = frames.first(where: { selection.contains($0.id) })?.id } label: { Label("複製", systemImage: "plus.square.on.square") }
+                Button { chooseFiles(.insert) } label: { Label(L10n.text("插入"), systemImage: "plus") }
+                Button { addDrawingCanvas() } label: { Label(L10n.text("新增畫布"), systemImage: "paintbrush.pointed") }
+                Button { insertBlank(after: activeFrame?.id) } label: { Label(L10n.text("空白幀"), systemImage: "rectangle.dashed") }
+                    .help(L10n.text("在目前畫面後插入空白幀"))
+                    .accessibilityLabel(L10n.text("插入空白幀"))
+                Button { mutate { selection = $0.duplicate(ids: selectedIDs) }; current = frames.first(where: { selection.contains($0.id) })?.id } label: { Label(L10n.text("複製"), systemImage: "plus.square.on.square") }
                     .disabled(!hasFrames)
-                Button { let ids = selectedIDs; mutate { $0.frames.removeAll { ids.contains($0.id) } } } label: { Label("刪除", systemImage: "trash") }
+                Button { let ids = selectedIDs; mutate { $0.frames.removeAll { ids.contains($0.id) } } } label: { Label(L10n.text("刪除"), systemImage: "trash") }
                     .disabled(!hasFrames)
                 Menu {
-                    Button("反轉全部") { mutate { $0.reverse(ids: []) } }
-                    Button("反轉選取") { let ids = selectedIDs; mutate { $0.reverse(ids: ids) } }
+                    Button(L10n.text("反轉全部")) { mutate { $0.reverse(ids: []) } }
+                    Button(L10n.text("反轉選取")) { let ids = selectedIDs; mutate { $0.reverse(ids: ids) } }
                         .disabled(selectedIDs.count < 2)
-                } label: { Label("反轉", systemImage: "arrow.left.arrow.right") }
+                } label: { Label(L10n.text("反轉"), systemImage: "arrow.left.arrow.right") }
                 .fixedSize()
                 .disabled(frames.count < 2)
                 Divider().frame(height: 20)
                 Button { grid.toggle() } label: { Image(systemName: grid ? "film" : "square.grid.2x2") }
-                    .help(grid ? "序列檢視" : "網格檢視")
+                    .help(grid ? L10n.text("序列檢視") : L10n.text("網格檢視"))
                 Slider(value: $thumbSize, in: 56...128).frame(width: 72)
-                    .accessibilityLabel("縮圖大小")
+                    .accessibilityLabel(L10n.text("縮圖大小"))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             Divider()
             if frames.isEmpty {
-                Text("加入圖片後，即可拖曳縮圖調整播放順序。")
+                Text(L10n.text("加入圖片後，即可拖曳縮圖調整播放順序。"))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -689,10 +689,10 @@ struct EditorView: View {
 
     private var statusBar: some View {
         HStack {
-            Text(hasBlanks ? "\(animation.blankCount) 個空白幀 · 填入圖片、手繪或 AI 補幀後即可播放及匯出 GIF" : (status.isEmpty ? "拖曳畫面排序 · ⌘ 或 ⇧ 多選" : status))
+            Text(hasBlanks ? L10n.text("%@ 個空白幀 · 填入圖片、手繪或 AI 補幀後即可播放及匯出 GIF", String(describing: animation.blankCount)) : (status.isEmpty ? L10n.text("拖曳畫面排序 · ⌘ 或 ⇧ 多選") : status))
                 .lineLimit(1).truncationMode(.middle)
             Spacer()
-            if hasFrames { Text("\(selectedIDs.count) 個已選取") }
+            if hasFrames { Text(L10n.text("%@ 個已選取", String(describing: selectedIDs.count))) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -797,13 +797,13 @@ struct EditorView: View {
         current = blank
         selection = [blank]
         anchor = blank
-        status = "已插入空白幀"
+        status = L10n.text("已插入空白幀")
     }
 
     private func openAI(_ id: UUID) {
         stop()
         guard let references = animation.references(for: id) else {
-            error = "AI 補幀需要前後相鄰各一張已填入的影格。"
+            error = L10n.text("AI 補幀需要前後相鄰各一張已填入的影格。")
             return
         }
         endDrawing()
@@ -836,7 +836,7 @@ struct EditorView: View {
         current = id
         selection = [id]
         anchor = id
-        status = "已填入影格"
+        status = L10n.text("已填入影格")
     }
 
     private func importIntoBlank(_ id: UUID) {
@@ -845,7 +845,7 @@ struct EditorView: View {
         panel.allowedContentTypes = [.png, .jpeg, .webP, .heic, .tiff]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        panel.message = "選擇要填入空白幀的圖片"
+        panel.message = L10n.text("選擇要填入空白幀的圖片")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         stop()
         busy = true
@@ -858,7 +858,7 @@ struct EditorView: View {
                 guard let frame = incoming.frames.first else { throw CodecError.empty }
                 try fillBlank(id, image: frame.png, name: frame.name)
                 sourceURLs.insert(url.standardizedFileURL.resolvingSymlinksInPath())
-            } catch is CancellationError { status = "已取消匯入" }
+            } catch is CancellationError { status = L10n.text("已取消匯入") }
             catch { self.error = error.localizedDescription }
         }
     }
@@ -872,7 +872,7 @@ struct EditorView: View {
         panel.allowedContentTypes = [.gif, .png, .jpeg, .webP, .heic, .tiff]
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.message = "選擇 GIF 或圖片檔案"
+        panel.message = L10n.text("選擇 GIF 或圖片檔案")
         if panel.runModal() == .OK { importFiles(panel.urls, mode: mode) }
     }
 
@@ -898,9 +898,9 @@ struct EditorView: View {
                 current = incoming.frames.first?.id
                 selection = replacing ? Set(current.map { [$0] } ?? []) : Set(incoming.frames.map(\.id))
                 anchor = current
-                status = "已加入 \(incoming.frames.count) 幀"
+                status = L10n.text("已加入 %@ 幀", String(describing: incoming.frames.count))
             } catch is CancellationError {
-                status = "已取消匯入"
+                status = L10n.text("已取消匯入")
             } catch {
                 self.error = error.localizedDescription
             }
@@ -920,7 +920,7 @@ struct EditorView: View {
                     else if let string = value as? String, let url = URL(string: string), url.isFileURL { urls.append(url) }
                 }
             }
-            guard urls.count == acceptable.count else { error = "無法讀取拖曳的檔案，請使用選檔按鈕重試。"; return }
+            guard urls.count == acceptable.count else { error = L10n.text("無法讀取拖曳的檔案，請使用選檔按鈕重試。"); return }
             importFiles(urls, mode: .insert)
         }
         return true
@@ -972,7 +972,7 @@ struct FrameTile: View {
                 if frame.isBlank {
                     VStack(spacing: 5) {
                         Image(systemName: "rectangle.dashed").font(.title2)
-                        Text("空白幀").font(.caption2.weight(.medium))
+                        Text(L10n.text("空白幀")).font(.caption2.weight(.medium))
                     }
                     .foregroundStyle(EditorTheme.accent)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -1007,7 +1007,7 @@ struct FrameTile: View {
         .padding(6)
         .background(selected ? EditorTheme.accent.opacity(0.14) : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(selected ? EditorTheme.accent : EditorTheme.divider, lineWidth: selected ? 2 : 1))
-        .accessibilityLabel("第 \(number) 幀，\(delay) 毫秒\(frame.isDrawingCanvas ? "，繪圖幀" : frame.isBlank ? "，空白幀" : "")")
+        .accessibilityLabel(L10n.text("第 %@ 幀，%@ 毫秒%@", String(describing: number), String(describing: delay), String(describing: frame.isDrawingCanvas ? L10n.text("，繪圖幀") : frame.isBlank ? L10n.text("，空白幀") : "")))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .task(id: TileRenderKey(frame: frame, canvas: canvas)) {
             guard !frame.isBlank else { thumbnail = nil; return }
@@ -1026,14 +1026,14 @@ struct DurationField: View {
 
     var body: some View {
         HStack {
-            Text("顯示時間")
+            Text(L10n.text("顯示時間"))
             Spacer()
-            TextField(mixed ? "多種" : "時間", text: $text)
+            TextField(mixed ? L10n.text("多種") : L10n.text("時間"), text: $text)
                 .multilineTextAlignment(.trailing)
                 .frame(width: 76)
                 .onSubmit { commit() }
             Text("ms").foregroundStyle(.secondary)
-            Button("套用") { commit() }.disabled(Int(text) == nil)
+            Button(L10n.text("套用")) { commit() }.disabled(Int(text) == nil)
         }
         .onAppear { reset() }
         .onChange(of: value) { _, _ in reset() }

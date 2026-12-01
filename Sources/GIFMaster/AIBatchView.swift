@@ -38,30 +38,30 @@ struct AIBatchView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("批次 AI 生成", systemImage: "sparkles").font(.title2.weight(.semibold))
+            Label(L10n.text("批次 AI 生成"), systemImage: "sparkles").font(.title2.weight(.semibold))
             HStack {
-                Picker("作業", selection: $mode) {
+                Picker(L10n.text("作業"), selection: $mode) {
                     ForEach(AIBatchMode.allCases, id: \.self) { Text($0.title).tag($0) }
                 }.pickerStyle(.segmented).disabled(locked)
-                Picker("範圍", selection: $selectedOnly) {
-                    Text("全部影格").tag(false)
-                    Text("已選取影格（\(selection.count)）").tag(true)
+                Picker(L10n.text("範圍"), selection: $selectedOnly) {
+                    Text(L10n.text("全部影格")).tag(false)
+                    Text(L10n.text("已選取影格（%@）", String(describing: selection.count))).tag(true)
                 }.disabled(locked)
             }
             HStack {
-                Text("\(plan.ids.count) 幀可生成 · 略過 \(plan.skippedCount) 幀")
+                Text(L10n.text("%@ 幀可生成 · 略過 %@ 幀", String(describing: plan.ids.count), String(describing: plan.skippedCount)))
                     .font(.subheadline.weight(.medium))
                 Spacer()
-                Picker("模型", selection: $model) {
+                Picker(L10n.text("模型"), selection: $model) {
                     ForEach(AIImageModel.allCases, id: \.self) { Text("\($0.provider.title) · \($0.title)").tag($0) }
                 }.disabled(locked)
             }
-            TextField(mode == .redraw ? "風格與重繪說明（選填）" : "動作補充說明（選填）", text: $instruction, axis: .vertical)
+            TextField(mode == .redraw ? L10n.text("風格與重繪說明（選填）") : L10n.text("動作補充說明（選填）"), text: $instruction, axis: .vertical)
                 .lineLimit(1...3).textFieldStyle(.roundedBorder).disabled(locked)
             if mode == .redraw {
-                Toggle("延續前一幀畫風（優先使用本批已生成結果）", isOn: $usePrevious).disabled(locked)
+                Toggle(L10n.text("延續前一幀畫風（優先使用本批已生成結果）"), isOn: $usePrevious).disabled(locked)
             } else {
-                Text("只處理直接前後都有可用畫面的空白幀，不跨越連續空白幀。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("只處理直接前後都有可用畫面的空白幀，不跨越連續空白幀。")).font(.caption).foregroundStyle(.secondary)
             }
             HStack(alignment: .top, spacing: 15) {
                 batchList
@@ -73,31 +73,31 @@ struct AIBatchView: View {
             if let failure { Label(failure, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.red) }
             HStack {
                 ProgressView(value: Double(candidates.count), total: Double(max(1, plan.ids.count)))
-                Text("\(candidates.count) / \(plan.ids.count) 完成\(failures.isEmpty ? "" : " · \(failures.count) 失敗")")
+                Text(L10n.text("%@ / %@ 完成%@", String(describing: candidates.count), String(describing: plan.ids.count), String(describing: failures.isEmpty ? "" : L10n.text(" · %@ 失敗", String(describing: failures.count)))))
                     .monospacedDigit().font(.caption)
             }
             if stopping {
-                Text("正在停止，已完成結果仍會保留。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("正在停止，已完成結果仍會保留。")).font(.caption).foregroundStyle(.secondary)
             } else if let running {
-                Text("正在生成第 \(frameNumber(running)) 幀…").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("正在生成第 %@ 幀…", String(describing: frameNumber(running)))).font(.caption).foregroundStyle(.secondary)
             }
             HStack(alignment: .top) {
-                Text("每幀可能各產生一次 API 費用。結果未採用前不修改原始影格；停止等待可能仍會收費。重繪會替換原圖與繪圖物件，採用可一次復原。")
+                Text(L10n.text("每幀可能各產生一次 API 費用。結果未採用前不修改原始影格；停止等待可能仍會收費。重繪會替換原圖與繪圖物件，採用可一次復原。"))
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                SettingsLink { Label("AI 設定", systemImage: "gearshape") }
+                SettingsLink { Label(L10n.text("AI 設定"), systemImage: "gearshape") }
             }
             Divider()
             HStack {
-                Button("關閉") { close() }.keyboardShortcut(.cancelAction)
+                Button(L10n.text("關閉")) { close() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if busy {
-                    Button("停止") { stopping = true; worker?.cancel() }.disabled(stopping)
+                    Button(L10n.text("停止")) { stopping = true; worker?.cancel() }.disabled(stopping)
                 } else {
-                    Button(locked ? "生成未完成影格" : "開始批次生成") { start() }
+                    Button(locked ? L10n.text("生成未完成影格") : L10n.text("開始批次生成")) { start() }
                         .disabled(remaining == 0)
                 }
-                Button("採用 \(accepted.count) 張結果") {
+                Button(L10n.text("採用 %@ 張結果", String(describing: accepted.count))) {
                     onAccept(plan, accepted, frozenOptions?.model ?? model)
                     dismiss()
                 }.buttonStyle(.borderedProminent).disabled(busy || accepted.isEmpty)
@@ -117,10 +117,10 @@ struct AIBatchView: View {
         .onChange(of: selectedOnly) { _, _ in current = plan.ids.first; failures = [:]; failure = nil }
         .onDisappear { worker?.cancel() }
         .interactiveDismissDisabled(busy || !candidates.isEmpty)
-        .confirmationDialog("捨棄尚未採用的生成結果？", isPresented: $confirmClose, titleVisibility: .visible) {
-            Button("捨棄並關閉", role: .destructive) { worker?.cancel(); dismiss() }
-            Button("返回", role: .cancel) {}
-        } message: { Text("已生成的圖片尚未寫入專案，關閉後不會保留。") }
+        .confirmationDialog(L10n.text("捨棄尚未採用的生成結果？"), isPresented: $confirmClose, titleVisibility: .visible) {
+            Button(L10n.text("捨棄並關閉"), role: .destructive) { worker?.cancel(); dismiss() }
+            Button(L10n.text("返回"), role: .cancel) {}
+        } message: { Text(L10n.text("已生成的圖片尚未寫入專案，關閉後不會保留。")) }
     }
 
     private var batchList: some View {
@@ -128,23 +128,23 @@ struct AIBatchView: View {
             LazyVStack(spacing: 4) {
                 ForEach(plan.ids, id: \.self) { id in
                     HStack(spacing: 8) {
-                        Toggle("採用第 \(frameNumber(id)) 幀", isOn: Binding(get: { included.contains(id) }, set: { value in
+                        Toggle(L10n.text("採用第 %@ 幀", String(describing: frameNumber(id))), isOn: Binding(get: { included.contains(id) }, set: { value in
                             if value { included.insert(id) } else { included.remove(id) }
                         }))
                         .labelsHidden()
                         .disabled(candidates[id] == nil || busy)
                         Button { current = id } label: {
                             HStack {
-                                Text("第 \(frameNumber(id)) 幀").font(.subheadline)
+                                Text(L10n.text("第 %@ 幀", String(describing: frameNumber(id)))).font(.subheadline)
                                 Spacer()
                                 if running == id {
                                     ProgressView().controlSize(.small)
                                 } else if candidates[id] != nil {
-                                    Label("完成", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                                    Label(L10n.text("完成"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                                 } else if failures[id] != nil {
-                                    Label("失敗", systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                                    Label(L10n.text("失敗"), systemImage: "exclamationmark.circle").foregroundStyle(.red)
                                 } else {
-                                    Text("等待").foregroundStyle(.secondary)
+                                    Text(L10n.text("等待")).foregroundStyle(.secondary)
                                 }
                             }
                             .font(.caption)
@@ -155,7 +155,7 @@ struct AIBatchView: View {
                     }
                 }
                 if plan.ids.isEmpty {
-                    Text("沒有符合條件的影格").font(.callout).foregroundStyle(.secondary).padding(12)
+                    Text(L10n.text("沒有符合條件的影格")).font(.callout).foregroundStyle(.secondary).padding(12)
                 }
             }.padding(6)
         }
@@ -168,19 +168,19 @@ struct AIBatchView: View {
             if let current, let selectedFrame {
                 HStack(spacing: 8) {
                     if mode == .redraw {
-                        preview("原始畫面", data: sourcePreview(selectedFrame))
+                        preview(L10n.text("原始畫面"), data: sourcePreview(selectedFrame))
                     } else if let references = animation.references(for: current) {
-                        preview("前一幀", data: sourcePreview(references.previous))
+                        preview(L10n.text("前一幀"), data: sourcePreview(references.previous))
                     }
-                    preview("生成結果", data: candidates[current])
+                    preview(L10n.text("生成結果"), data: candidates[current])
                     if mode == .inbetween, let references = animation.references(for: current) {
-                        preview("後一幀", data: sourcePreview(references.next))
+                        preview(L10n.text("後一幀"), data: sourcePreview(references.next))
                     }
                 }
                 if let error = failures[current] { Text(error).font(.caption).foregroundStyle(.red) }
-                Text("點選左側影格即可比較原圖與候選結果。勾選要採用的成功影格。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("點選左側影格即可比較原圖與候選結果。勾選要採用的成功影格。")).font(.caption).foregroundStyle(.secondary)
             } else {
-                ContentUnavailableView("尚無可生成的影格", systemImage: "photo.on.rectangle.angled", description: Text("請切換作業或範圍。"))
+                ContentUnavailableView(L10n.text("尚無可生成的影格"), systemImage: "photo.on.rectangle.angled", description: Text(L10n.text("請切換作業或範圍。")))
             }
         }
     }
@@ -205,7 +205,7 @@ struct AIBatchView: View {
                         if let data, let image = NSImage(data: data) {
                             Image(nsImage: image).resizable().scaledToFit()
                         } else {
-                            Text("待生成").font(.caption).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
+                            Text(L10n.text("待生成")).font(.caption).padding(8).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 5))
                         }
                     }.frame(width: width, height: width / ratio).clipped()
                 }
@@ -245,7 +245,7 @@ struct AIBatchView: View {
                 stopping = false
                 if candidates.isEmpty { frozenOptions = nil }
                 if !failures.isEmpty {
-                    failure = "有 \(failures.count) 幀生成失敗。請點選失敗的影格查看原因，再生成未完成影格。"
+                    failure = L10n.text("有 %@ 幀生成失敗。請點選失敗的影格查看原因，再生成未完成影格。", String(describing: failures.count))
                 }
             }
         } catch { failure = error.localizedDescription }

@@ -8,12 +8,12 @@ public enum CodecError: LocalizedError, Sendable {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable(let name): "無法讀取「\(name)」。請確認檔案格式及內容是否正常。"
-        case .invalidCanvas: "圖片尺寸超出支援範圍（1–8192 px）。"
-        case .encoding: "無法產生圖片檔案。"
-        case .empty: "請先加入至少一張畫面。"
-        case .blankFrames: "請先填入或刪除空白幀。"
-        case .invalidProject: "專案內容不完整或格式不受支援。"
+        case .unreadable(let name): L10n.text("無法讀取「%@」。請確認檔案格式及內容是否正常。", String(describing: name))
+        case .invalidCanvas: L10n.text("圖片尺寸超出支援範圍（1–8192 px）。")
+        case .encoding: L10n.text("無法產生圖片檔案。")
+        case .empty: L10n.text("請先加入至少一張畫面。")
+        case .blankFrames: L10n.text("請先填入或刪除空白幀。")
+        case .invalidProject: L10n.text("專案內容不完整或格式不受支援。")
         }
     }
 }
@@ -22,7 +22,7 @@ public enum ImageCodec {
     public static func image(_ data: Data) throws -> CGImage {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw CodecError.unreadable("圖片")
+            throw CodecError.unreadable(L10n.text("圖片"))
         }
         return image
     }

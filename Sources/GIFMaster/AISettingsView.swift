@@ -4,7 +4,7 @@ import GIFCore
 
 struct KeychainFailure: LocalizedError {
     let code: OSStatus
-    var errorDescription: String? { "無法存取 macOS 鑰匙圈（\(code)）。" }
+    var errorDescription: String? { L10n.text("無法存取 macOS 鑰匙圈（%@）。", String(describing: code)) }
 }
 
 enum AIKeychain {
@@ -44,54 +44,63 @@ enum AIKeychain {
 }
 
 struct AISettingsView: View {
+    @AppStorage(L10n.preferenceKey) private var language = "system"
     @AppStorage("aiImageModel") private var model = AIImageModel.sunburst.rawValue
     @AppStorage("aiInbetweenPrompt") private var prompt = AIInbetween.defaultPromptTemplate
     @AppStorage("aiRedrawPrompt") private var redrawPrompt = AIRedraw.defaultPromptTemplate
 
     var body: some View {
         Form {
-            Section("預設生圖模型") {
-                Picker("模型", selection: $model) {
+            Section(L10n.text("介面語言")) {
+                Picker(L10n.text("介面語言"), selection: $language) {
+                    Text(L10n.text("跟隨系統")).tag("system")
+                    Text("English").tag("en")
+                    Text(verbatim: "繁體中文").tag("zh-Hant")
+                }
+                Text(L10n.text("重新開啟 GIFMaster 後套用。")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section(L10n.text("預設生圖模型")) {
+                Picker(L10n.text("模型"), selection: $model) {
                     ForEach(AIImageModel.allCases, id: \.rawValue) { item in
                         Text("\(item.provider.title) · \(item.title)").tag(item.rawValue)
                     }
                 }
-                Text("每次補幀或重繪前都可以另外選擇模型。").font(.caption).foregroundStyle(.secondary)
+                Text(L10n.text("每次補幀或重繪前都可以另外選擇模型。")).font(.caption).foregroundStyle(.secondary)
             }
             ForEach(AIProvider.allCases, id: \.self) { provider in
                 APIKeyField(provider: provider)
             }
-            Section("預設補幀提示詞") {
+            Section(L10n.text("預設補幀提示詞")) {
                 TextEditor(text: $prompt)
                     .font(.system(size: 13))
                     .frame(minHeight: 200)
-                    .accessibilityLabel("預設補幀提示詞")
-                Text("兩種生圖服務共用此提示詞，修改後自動儲存。每次補幀輸入的動作說明仍會附加在末尾。")
+                    .accessibilityLabel(L10n.text("預設補幀提示詞"))
+                Text(L10n.text("兩種生圖服務共用此提示詞，修改後自動儲存。每次補幀輸入的動作說明仍會附加在末尾。"))
                     .font(.caption).foregroundStyle(.secondary)
-                Text("可使用 {width}、{height} 代表參考畫布的寬與高。")
+                Text(L10n.text("可使用 {width}、{height} 代表參考畫布的寬與高。"))
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     if prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Text("留白時使用原始預設提示詞。")
+                        Text(L10n.text("留白時使用原始預設提示詞。"))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("恢復預設提示詞") { prompt = AIInbetween.defaultPromptTemplate }
+                    Button(L10n.text("恢復預設提示詞")) { prompt = AIInbetween.defaultPromptTemplate }
                         .disabled(prompt == AIInbetween.defaultPromptTemplate)
                 }
             }
-            Section("預設重繪提示詞") {
+            Section(L10n.text("預設重繪提示詞")) {
                 TextEditor(text: $redrawPrompt)
                     .font(.system(size: 13))
                     .frame(minHeight: 160)
-                    .accessibilityLabel("預設重繪提示詞")
-                Text("重繪提示詞獨立於補幀，修改後自動儲存。可使用 {width}、{height}，留白時使用原始預設。")
+                    .accessibilityLabel(L10n.text("預設重繪提示詞"))
+                Text(L10n.text("重繪提示詞獨立於補幀，修改後自動儲存。可使用 {width}、{height}，留白時使用原始預設。"))
                     .font(.caption).foregroundStyle(.secondary)
-                Button("恢復預設重繪提示詞") { redrawPrompt = AIRedraw.defaultPromptTemplate }
+                Button(L10n.text("恢復預設重繪提示詞")) { redrawPrompt = AIRedraw.defaultPromptTemplate }
                     .disabled(redrawPrompt == AIRedraw.defaultPromptTemplate)
             }
             Section {
-                Text("API key 儲存在這台 Mac 的鑰匙圈，不寫入 GIFMaster 專案。只有按下生成時，才會將視窗中選用的參考影格及生成說明送到所選服務。API 可能依使用量收費，與 ChatGPT 或 Gemini 訂閱分開。")
+                Text(L10n.text("API key 儲存在這台 Mac 的鑰匙圈，不寫入 GIFMaster 專案。只有按下生成時，才會將視窗中選用的參考影格及生成說明送到所選服務。API 可能依使用量收費，與 ChatGPT 或 Gemini 訂閱分開。"))
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -110,22 +119,22 @@ private struct APIKeyField: View {
     var body: some View {
         Section(provider.title) {
             HStack {
-                SecureField(saved ? "輸入新 key 以替換" : "輸入 API key", text: $input)
+                SecureField(saved ? L10n.text("輸入新 key 以替換") : L10n.text("輸入 API key"), text: $input)
                     .onSubmit { save() }
-                Button("儲存") { save() }
+                Button(L10n.text("儲存")) { save() }
                     .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
             HStack {
-                Label(saved ? "已儲存 key" : "尚未設定", systemImage: saved ? "checkmark.circle.fill" : "key")
+                Label(saved ? L10n.text("已儲存 key") : L10n.text("尚未設定"), systemImage: saved ? "checkmark.circle.fill" : "key")
                     .foregroundStyle(saved ? Color.green : .secondary)
                 Spacer()
                 if saved {
-                    Button("移除 key", role: .destructive) { remove() }
+                    Button(L10n.text("移除 key"), role: .destructive) { remove() }
                 }
                 if provider == .openAI {
-                    Link("取得 API key", destination: URL(string: "https://platform.openai.com/api-keys")!)
+                    Link(L10n.text("取得 API key"), destination: URL(string: "https://platform.openai.com/api-keys")!)
                 } else {
-                    Link("取得 API key", destination: URL(string: "https://aistudio.google.com/apikey")!)
+                    Link(L10n.text("取得 API key"), destination: URL(string: "https://aistudio.google.com/apikey")!)
                 }
             }
             if let failure { Text(failure).font(.caption).foregroundStyle(.red) }
