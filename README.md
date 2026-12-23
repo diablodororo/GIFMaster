@@ -65,14 +65,13 @@ Requires macOS and an Xcode/Swift 6 toolchain.
 ```sh
 swift test
 ./scripts/build.sh
-open dist/GIFMaster.app
+open "dist/GIFMaster Dev.app"
 ```
 
-For a Universal release build:
+Each build replaces the same GIFMaster Dev app. Its preferences and AI keys are separate from GIFMaster. To create a Universal archive at `dist/GIFMaster-macOS.zip` without installing it, run the following command.
 
 ```sh
-./scripts/build.sh release dist/GIFMaster.app --universal
-codesign --verify --strict dist/GIFMaster.app
+./scripts/build.sh release
 ```
 
 Built with SwiftUI, AppKit, Core Graphics, and ImageIO; no third-party runtime dependencies.

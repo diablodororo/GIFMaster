@@ -60,14 +60,13 @@ API key 儲存在 macOS 鑰匙圈，不寫入專案。生成時會將選用的�
 ```sh
 swift test
 ./scripts/build.sh
-open dist/GIFMaster.app
+open "dist/GIFMaster Dev.app"
 ```
 
-Universal 版本：
+每次建置都更新同一個 GIFMaster Dev，偏好設定與 AI 金鑰和正式版分開。執行以下指令可產生 Universal 發布包 `dist/GIFMaster-macOS.zip`，不會安裝到「應用程式」。
 
 ```sh
-./scripts/build.sh release dist/GIFMaster.app --universal
-codesign --verify --strict dist/GIFMaster.app
+./scripts/build.sh release
 ```
 
 使用 SwiftUI、AppKit、Core Graphics 與 ImageIO，無第三方執行期依賴。

@@ -8,10 +8,24 @@
 
 ```sh
 ./scripts/build.sh
-open dist/GIFMaster.app
+open "dist/GIFMaster Dev.app"
 ```
 
 在 Xcode 中直接開啟此目錄的 `Package.swift` 可瀏覽原始碼。打包腳本會建立具備專屬圖示（`Resources/AppIcon.icns`，原圖為 `Resources/AppIcon.png`）、專案檔案類型註冊與本機臨時簽章的 .app；不是 Developer ID 公證版或 App Store 發布版本。
+
+## 本機只保留正式版與開發版
+
+| 指令 | 用途與產物 |
+|---|---|
+| `./scripts/build.sh` 或 `./scripts/build.sh dev` | 以最佳化設定建置並更新 `dist/GIFMaster Dev.app`。若要除錯，改用 `./scripts/build.sh debug` 更新同一路徑。 |
+| `./scripts/build.sh verify` | 特殊驗證才使用。啟動暫存的 GIFMaster Verify，指令會等到 App 結束，隨後取消註冊並移除暫存目錄。 |
+| `./scripts/build.sh release` | 建置正式識別碼的 Universal App，檢查簽章、架構與 ZIP 完整性，只更新 `dist/GIFMaster-macOS.zip`。不安裝、不上傳。 |
+| `./scripts/build.sh check` | 獨立檢查本機產物與 Launch Services 註冊，建置及驗證成功時也會自動執行。 |
+
+- 正式版 `/Applications/GIFMaster.app` 使用 `com.gifmaster.app`，Dev 與 Verify 分別加上 `.dev` 與 `.verify`。各自沿用自己的偏好設定，鑰匙圈服務名稱為識別碼加上 `.ai`。驗證結束不刪除設定或金鑰。非正式版以備選程式身分開啟專案，請用測試文件，避免同時編輯同一份專案。
+- 請先儲存並退出舊 Dev，建置成功再開啟。不要用功能、日期或版本號另存 App，也不要並行執行打包。歷史版本以 Git 與已發布的 ZIP 保存。發布前如需保留上一包，請先將 ZIP 歸檔。
+- 驗證結束前先儲存測試檔再正常退出。Ctrl-C、TERM 或 HUP 會中止驗證程序並清理，未儲存的測試編輯可能遺失。斷電或強制終止腳本可能留下 `.build/gifmaster-packaging/`，下次打包會停止並顯示路徑。先確認沒有執行中的建置或驗證，檢查是否有需要還原的 `previous`（上一次的 Dev），再清理該暫存目錄並重試。
+- 檢查會掃描 `dist/`、`.build/` 的 App 和系統中 GIFMaster 的註冊路徑。出現額外項目或無法讀取註冊清單時會報錯。確認列出的路徑、用途和執行狀態後，只移除已確認的測試副本或其殘留註冊，再執行 `./scripts/build.sh check`。不要清空系統註冊資料庫或整個 `dist/`。
 
 ## 操作
 
@@ -57,7 +71,7 @@ GIF 以 10 ms 為時間單位，預覽、總長度及匯出均採用四捨五入
 ```sh
 swift test
 ./scripts/build.sh
-codesign --verify --strict dist/GIFMaster.app
+./scripts/build.sh check
 ```
 
 測試資料為自建幾何圖形，驗證包含 GIF 的透明局部畫面及 disposal、自然排序、播放時間、循環次數、反轉／複製及調整輸出尺寸。使用本機 macOS 27.3（Apple Silicon）實際操作原生選檔、反轉、FPS、GIF／PNG 匯出及專案儲存、重開與多圖匯入。保留在 dist/ 的 `verification-reversed.gif`、`verification-frames/` 與 `verification-project.gifmaster` 是手動操作實際輸出，可供核對。GIF 及 PNG 的逐幀像素由 Pillow 獨立讀回比對。

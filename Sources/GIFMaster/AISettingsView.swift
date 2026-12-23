@@ -8,8 +8,10 @@ struct KeychainFailure: LocalizedError {
 }
 
 enum AIKeychain {
+    private static let service = (Bundle.main.bundleIdentifier ?? "com.gifmaster.app.dev") + ".ai"
+
     private static func query(_ provider: AIProvider) -> [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.gifmaster.app.ai", kSecAttrAccount as String: provider.rawValue]
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: provider.rawValue]
     }
 
     static func read(_ provider: AIProvider) throws -> String? {
